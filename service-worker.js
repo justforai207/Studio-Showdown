@@ -1,6 +1,6 @@
 'use strict';
 // Increment VERSION when publishing changes to the static files.
-const VERSION='1.2.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
+const VERSION='1.3.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
 const FILES=[
   "./",
   "battle-ui.js",
@@ -45,6 +45,7 @@ const FILES=[
   "assets/scenes.webp",
   "assets/sets.webp",
   "assets/sprites_enemies.webp",
+  "assets/badges_sheet.webp",
   "assets/sprites_items.webp"
 ];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -79,4 +80,3 @@ self.addEventListener('message',e=>{
     }catch{e.ports[0].postMessage('offline')}
   })());
 });
-

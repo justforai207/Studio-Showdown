@@ -6,7 +6,103 @@ const TIERS=['Grey','Green','Blue','Blue +1','Purple','Purple +1'];
 const COLORS=['#cfdbec','#50e295','#36bcff','#80dcff','#bc77ff','#f596ff'];
 const STARS=[20,30,50,80,120];
 const STARTERS=[0,2,22,18,36];
-const BADGES=['Power','Vitality','Guard','Haste','Focus','Studio Crest'];
+// Stable atlas IDs, row major. Each colour owns two rows of six props.
+const BADGES=[
+  'Prizefighter Glove','Heartwood Stump','Knight Helm','Sprint Sneaker','Sleuth Lens','Starlight Hat',
+  'Honey Pot','Riot Guitar','Jungle Viper','Premiere Popcorn','Brass Bugle','Backlot Camera',
+  'Golden Clover','Bamboo Staff','Tiger Claw','Pirate Compass','Jade Elixir','Ruby Rose',
+  'Dragon Scale','Tidal Crest','Turtle Shell','Crimson Shuriken','Sky Feather','Encore Mic',
+  'Mech Gauntlet','Rocket Boots','Cyber Core','Neon Visor','Thunder Hammer','Arcane Tome',
+  'Magic Lamp','Frost Sigil','Winged Skate','Abyss Kraken','Signal Dish','Dawn Crossbow',
+  'Royal Crown','Star Trophy','Solar Phoenix','Rift Crystal','Dusk Wings','Timeglass',
+  'Hex Cauldron','Moonspire','Galaxy Gate','Spirit Tree','Maw of Chaos','Sun Scarab'
+];
+const BADGE_TIERS=['Grey','Green','Blue','Purple'];
+const BADGE_RANK=[0,1,2,2,3,3];
+const badgeTier=id=>Math.floor(id/12);
+const badgeName=id=>BADGE_TIERS[badgeTier(id)]+' '+BADGES[id];
+
+// One line per permanent fighter ID. Columns follow TIERS. Each six-symbol
+// code reads clockwise from the top of the wheel. A and B mean 10 and 11
+// within that colour. These are authored selections, never rerolled on load.
+const BADGE_WHEELS=[
+
+  '012685 856741 024735 0641A8 A9B637 A94801',  // ID 0
+  '061327 268731 0647A2 069B35 297AB1 293850',  // ID 1
+  '098347 296AB1 09B8A1 0B7532 A24801 A2753B',  // ID 2
+  '872305 246A39 B08132 594172 28A431 26B470',  // ID 3
+  '08237A 296A01 0B7185 0673A2 A27431 A9B835',  // ID 4
+  '782340 2A6739 B07138 A67432 A02451 397651',  // ID 5
+  '7965BA 45830B 9678A5 B64831 29B031 26A841',  // ID 6
+  '61A9B5 B48501 267895 B601A5 295630 A9B431',  // ID 7
+  '89BA45 94053B 3945A2 B178A2 36B857 A20851',  // ID 8
+  '0453BA 948A03 09813A 0B4152 26B851 297401',  // ID 9
+  '012645 658731 064725 A94835 A978B0 697435',  // ID 10
+  '0926B1 8467B1 0647B2 091852 A9B735 06B831',  // ID 11
+  '0723B8 956A21 B47801 B97632 26A451 27B850',  // ID 12
+  '08734A 926A0B 0BA132 097852 A2B841 79B860',  // ID 13
+  '710385 956A02 B97138 0471A2 21A430 26753B',  // ID 14
+  '807345 246A59 B69815 0643A5 2874A1 86B450',  // ID 15
+  '761A95 45870B 567832 B691A2 296830 A97431',  // ID 16
+  '869A45 04573B 4678A5 B97035 367950 26B45A',  // ID 17
+  '891B45 94873B 4973A2 B618A2 39B856 A37451',  // ID 18
+  '862B45 24693B B92A35 194875 A6B458 A92431',  // ID 19
+  '01269A 876A01 0947A2 064835 A97B30 294836',  // ID 20
+  '0128B6 928761 064872 09B835 A970B1 A67824',  // ID 21
+  '81A375 9A6721 0178AB 164895 2948A1 26B850',  // ID 22
+  '897305 9467A2 B87102 3971A4 247851 A9B840',  // ID 23
+  '862307 9A8762 B84130 B97A32 2174A0 B97630',  // ID 24
+  '092387 926A3B 06B138 0B47A2 A67421 A93450',  // ID 25
+  '695B4A 15870B 697845 09613A 290631 A9B837',  // ID 26
+  '961A45 543A0B 3678A5 B64195 291350 A67850',  // ID 27
+  '81B345 940A3B 3941A2 B578A2 76B850 A32851',  // ID 28
+  '842AB5 24913B A64932 BA7830 46B859 76B130',  // ID 29
+  '0126BA 256781 074852 064A39 A9B761 A92854',  // ID 30
+  '092641 648731 097432 B67138 A97B50 267410',  // ID 31
+  '012387 936A02 B84105 794162 2A7451 26B091',  // ID 32
+  '0943B7 240A39 0318AB 0647A5 24B831 A7B051',  // ID 33
+  '0873BA 95A732 B01835 A64832 24A851 B67859',  // ID 34
+  '816307 286A91 0941B5 7948A2 A96421 A9B530',  // ID 35
+  '962A45 458A0B B67895 264135 29B630 197840',  // ID 36
+  '79256A 35140B 2678A5 B938A1 290831 0674B1',  // ID 37
+  '81AB45 94573B 296A35 094875 56B830 269841',  // ID 38
+  '0954BA 24630B 0948A3 0741B2 26A851 207B31',  // ID 39
+  '0123B6 846701 064792 854132 267AB9 567831',  // ID 40
+  '81206A 286A71 B97042 B96835 A9743B A68451',  // ID 41
+  '892375 245A09 0971B5 6938A5 A17450 297436',  // ID 42
+  '8B7345 986A32 B67105 2698A5 26B451 A9B857',  // ID 43
+  '792348 926A31 B6A138 B74032 2A7854 297B31',  // ID 44
+  '710345 946A02 09183B A67832 A43851 26B859',  // ID 45
+  '76B94A B45701 564872 B94102 267930 26B4A1',  // ID 46
+  '86A9B5 45A70B 1678A5 B62035 297430 A87451',  // ID 47
+  '812B45 24973B 0963A2 B97812 A6B835 26B401',  // ID 48
+  '8124BA 94853B 794A35 B74802 1678B0 2A7350',  // ID 49
+  '861902 A48761 097142 B973A5 A6789B 261830',  // ID 50
+  '092716 856701 074832 0641A5 A97B51 407831',  // ID 51
+  '7903B8 956A32 B108A2 564892 20B841 A6B859',  // ID 52
+  '76830A 928A6B 06781B 1938A5 2A3451 26B490',  // ID 53
+  '7943B8 952A3B 06A13B 09783A 240851 A9B351',  // ID 54
+  '71038A 956A2B B14802 5978A2 2604A1 237851',  // ID 55
+  '692AB5 24570B 6947A5 09681B 267830 29B8A4',  // ID 56
+  '79A645 451A0B 967835 0641B5 237450 A97481',  // ID 57
+  '81B645 94B731 2931A5 0B47A5 36B854 2A7850',  // ID 58
+  '8B2345 249A3B 09BA32 067138 A6748B A52430',  // ID 59
+].map(line=>line.split(' ').map((code,r)=>Array.from(code,n=>12*BADGE_RANK[r]+parseInt(n,12))));
+
+// The first item is the badge shown on the wheel. Additional items are
+// loose materials, never a hero's equipped gear. Each plan is a flat bill.
+function recipe(rank,slot,heroId=0){
+  const wheels=BADGE_WHEELS[heroId];
+  const pick=(r,offset=0)=>wheels[r][(slot+offset)%6];
+  const plan=[[pick(rank),[1,1,2,3,3,4][rank]]];
+  if(rank===1)plan.push([pick(0),1]);
+  if(rank===2)plan.push([pick(1),1]);
+  if(rank===3)plan.push([pick(1,1),2],[pick(0,2),1]);
+  if(rank===4)plan.push([pick(3),2],[pick(1,2),1]);
+  if(rank===5)plan.push([pick(2,1),3],[pick(1,3),2]);
+  return plan;
+}
+
 const CELLS=['Spark Battery','Volt Cell','Arc Capacitor','Studio Core','Aether Reactor'];
 const CELL_XP=[60,220,850,3400,14000], CELL_COST=[10,35,110,320,950];
 const heroXPToNext=L=>Math.round(80+(L-1)*40+(L-1)**1.82*5);
@@ -88,16 +184,11 @@ const CAST=[
   ["Vanta Pounce", "Specialist", "Purple", 88, 21, 11, 104, "Gauntlet Hit", "Sonic Trap", "Midnight Ambush", "Silent Pace", "silence", "hunt"],
 ].map(([name,role,rune,hp,atk,def,spd,basic,active,ult,trait,a,u],id)=>({
   id,name,studio:Math.floor(id/10),role,rune,hp,atk,def,spd,
-  moves:[basic,active,ult,trait],effects:['basic',a,u,'locked'], recipes:TIERS.map((_,r)=>BADGES.map((_,s)=>recipe(r,s)))
+  moves:[basic,active,ult,trait],effects:['basic',a,u,'locked'], badgeIds:BADGE_WHEELS[id],
+  recipes:BADGE_WHEELS[id].map((wheel,r)=>wheel.map((_,s)=>recipe(r,s,id)))
 }));
 function blankHero(id){
   return {id,stars:+STARTERS.includes(id),level:1,xp:0,rank:0,bits:0,shards:0,skills:[1,1,1,0]};
-}
-// Common inventory stores individual badge components. Blue +1 components are fragments.
-function recipe(rank,slot){
-  const n=(slot+1)%6;
-  return [ [[slot,1]], [[6+slot,1]], [[12+slot,1]], [[18+slot,2]],
-    [[18+slot,2],[12+n,1],[6+slot,1]], [[18+slot,3],[18+n,2],[12+slot,2]] ][rank];
 }
 function badgeGains(role,r,s){
   const f=r+1;

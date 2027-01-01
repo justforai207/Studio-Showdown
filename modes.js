@@ -18,7 +18,33 @@ const chapterOf=n=>Math.floor(n/15);
 const nodeName=n=>(chapterOf(n)+1)+'–'+(n%15+1);
 const shardAt=n=>(n*17+1)%60;
 const shardStage=id=>Array.from({length:60},(_,n)=>n).find(n=>shardAt(n)===id);
-const badgeAt=n=>6*(n<15?0:n<30?1:n<48?2:n<75?3:Math.floor((n-75)/6)%4)+n%6;
+// First appearance by chapter: Grey, Green, Blue, mixed, Purple, mixed, mixed.
+// Every prop has at least two permanent farm locations on both difficulties.
+const campaignBadges=[
+   0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11, 0, 4, 8,
+  12,13,14,15,16,17,18,19,20,21,22,23,12,16,20,
+  24,25,26,27,28,29,30,31,32,33,34,35,24,28,32,
+   1,13,25, 2,14,26, 3,15,27, 5,17,29, 6,18,30,
+  36,37,38,39,40,41,42,43,44,45,46,47,36,40,44,
+   7,19,31,37, 9,21,33,38,10,22,34,39,11,23,35,
+  41, 0,12,24,42,43, 4,16,28,45,46, 8,20,32,47
+];
+const badgeAt=n=>campaignBadges[n];
+const badgeStages=Array.from({length:48},(_,id)=>campaignBadges.flatMap((v,n)=>v===id?[n]:[]));
+const stageQuantity=(n,first,elite)=>(badgeTier(badgeAt(n))>=2?3:2)+(first?2:0)+(elite?2:0);
+function dockBand(level){return level<20?0:level<35?1:level<50?2:3}
+function activityBadge(g,m){
+  const band=dockBand(g.level);
+  switch(m.type){
+    case 'docks':return [rollBadge(band),3+band];
+    case 'arena':return [rollBadge(Math.min(3,g.tier)),2];
+    case 'raid':return [rollBadge(Math.min(3,band+1)),4];
+    case 'war':return [rollBadge(Math.min(3,band+1)),2];
+    // Each of the first 48 floors features one prop. The summit repeats Purple.
+    case 'tower':return [m.n<48?m.n:36+m.n%12,m.n%10===9?6:3];
+    default:return null;
+  }
+}
 const gridKey=m=>m.elite?'elite':'normal';
 const costOf=m=>m.type==='campaign'?(m.elite?12:6):0;
 function unlocked(g,n,elite){
@@ -124,8 +150,7 @@ function reward(g,m,party,stars){
       coins=200+15*n+(first?250:0);xp=30+Math.floor(n*.85)+(first?30:0);hxp=44+10*n;
       cell=Math.min(4,Math.floor(n/22));
       if(first){g.gems+=m.elite?10:5;out.push((m.elite?10:5)+' diamonds')}
-      const count=(b>=18?3:2)+(first?2:0);g.parts[b]+=count;
-      out.push(count+' '+TIERS[Math.floor(b/6)]+' '+BADGES[b%6]+(b>=18?' pieces':''));
+      out.push(addBadges(g,b,stageQuantity(n,first,m.elite)));
       const amount=m.elite?(first?8:4):first?3:1;
       g.heroes[s].shards+=amount;out.push(amount+' '+CAST[s].name+' shards');
       break;
@@ -136,6 +161,8 @@ function reward(g,m,party,stars){
     case 'raid':tokens=8;coins=1700;g.gems+=20;out.push('20 diamonds');cell=Math.min(4,1+Math.floor(g.level/15));break;
     case 'arena':cell=1;break;
   }
+  const bonus=activityBadge(g,m);
+  if(bonus)out.push(addBadges(g,...bonus));
   giveProfile(g,xp);g.coins+=coins;g.tokens+=tokens;g.cells[cell]+=qty;
   party.forEach(i=>addHeroXP(g.heroes[i],hxp));
   return [...out,coins+' coins',xp+' profile XP',hxp+' XP each',qty+' × '+CELLS[cell],tokens+' skill tokens'];
