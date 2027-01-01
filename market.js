@@ -50,11 +50,49 @@ Object.assign(A,{shop:i=>go('shop',{tab:+i||0}),quests:()=>go('quests'),profile:
  sound:()=>{G.sound=!G.sound;update()},
  full:async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.documentElement.requestFullscreen();await screen.orientation?.lock?.('landscape').catch(()=>{})}}catch{toast('Full screen unavailable in this preview')}},
  rename:()=>{const s=prompt('Director name',G.name)?.trim().slice(0,16);if(s){G.name=s;update()}},
- claim:i=>{if(claim(G,+i,V.tab===1))update('Rewards claimed')},
+ claim:i=>questRewards(+i),
  buy:i=>{if(buy(G,+i))update('Purchased · '+offers(G)[i][0]);else toast('Not enough '+offers(G)[i][1])},
- crate:i=>{
-  const result=openCrate(G,+i);if(!result)return toast('Not enough currency');
-  update();const {id,q,c,b}=result;
-  popup(CHESTS[i],`<div class="row panel pull">${avatar(id)}<div>${CAST[id].name}<small>+${q} shards</small></div>${item(c+24)} ×2 ${item(b)} ×3</div>${pill('View hero','hero:'+id,'green')}`);
- }
+ crate:i=>openStage(+i)
 });
+// A crate is paid for exactly once, before any skippable animation.
+function openStage(i){
+  if(fanfare||V.page!=='shop')return;
+  const pull=openCrate(G,i);
+  if(!pull)return toast(i?'Not enough currency':'Daily crate already claimed');
+  update();
+  const {id,q,c,b}=pull,h=G.heroes[id],ready=!h.stars&&h.shards>=STARS[0];
+  const spotlight=ready||q>=20;
+  const stage=document.createElement('div');
+  stage.className='prizeStage crateShow';
+  stage.style.setProperty('--tone',prizeTints[[1,2,4,3][i]]);
+  stage.innerHTML=`<div class="prizeRays"></div><div class="crateHalo"></div>
+    <div class="crateDrop"><div class="crateBox"><div class="crateLid">${item(32+i)}</div><div class="crateBase">${item(32+i)}</div></div></div>
+    <div class="crateFlash"></div><h2>${CHESTS[i]}</h2>${pill('Skip','collect','small dark')}`;
+  modal.replaceChildren(stage);
+  const opening=fanfare={stage,skip:reveal};
+  function reveal(){
+    if(fanfare!==opening)return;
+    const spot=spotlight?`<div class="castSpot">${avatar(id,true)}<div><small>${ready?'Hero unlock ready':'Rare shard pull'}</small>
+      <h3>${CAST[id].name}</h3><b>+${q} shards · ${h.shards} owned</b></div></div>`:'';
+    const alt=ready?pill('Unlock · '+STARS[0]+' shards','collect:unlock'):pill('View hero','collect:hero','dark');
+    const cards=[prize(CAST[id].name+' shards',q,avatar(id),spotlight?4:2),prize(CELLS[c],2,item(24+c),c),
+      prize(TIERS[Math.floor(b/6)]+' '+BADGES[b%6],3,item(b),Math.floor(b/6))];
+    showPrizes(CHESTS[i],cards,{id,stage,tier:[1,2,4,3][i],kicker:'Crate opened',spot,alt});
+  }
+  if(calmUI())return reveal();
+  setTimeout(()=>{if(fanfare===opening)blip(143,.17,.05,'triangle')},340);
+  setTimeout(()=>{
+    if(fanfare!==opening)return;
+    blip(490,.3,.05,'triangle');uiSpray(stage,50,49,42);
+  },1270);
+  setTimeout(reveal,1690);
+}
+function questRewards(i){
+  const before=walletSnapshot(),weekly=V.tab===1;
+  if(fanfare||!claim(G,i,weekly))return;
+  update();
+  const cards=[(weekly?65:15)+' diamonds',(weekly?3000:600)+' coins',(weekly?180:30)+' profile XP'].map(readPrize);
+  showPrizes(QUESTS[i][1],cards,{before,kicker:weekly?'Weekly quest':'Daily quest'});
+}
+
+

@@ -21,7 +21,7 @@ function roster(){
 function heroView(){
   const h=G.heroes[V.id],c=stats(h);
   return screenHeader('Hero file')+`<div class="heroSplit"><div class="showcase">
-   <div><div class="gold">${stars(h.stars)||'LOCKED'}</div><h2>${c.name}</h2>
+   <div><div class="gold heroStars">${'<span>★</span>'.repeat(h.stars)||'LOCKED'}</div><h2>${c.name}</h2>
    <strong style="color:${COLORS[h.rank]}">${TIERS[h.rank]} · ${c.role}</strong> ${h.stars?' · Power '+num(c.power):''}</div>
    ${avatar(h.id,true)}${btn(icon('prev'),'cycle:-1','prevHero')}${btn(icon('next'),'cycle:1','nextHero')}
    <small>${STUDIOS[c.studio]}</small></div>
@@ -69,10 +69,89 @@ function runeView(h,c){
 Object.assign(A,{
  roster:()=>go('roster'),list:()=>{V.list=!V.list;render()},hero:id=>go('hero',{id:+id}),
  cycle:d=>{V.id=(V.id+60+(+d))%60;V.scroll=0;render()},
- star:()=>{if(starUp(G.heroes[V.id]))update('★ '+CAST[V.id].name+' · '+G.heroes[V.id].stars+' stars')},
- feed:i=>{const h=G.heroes[V.id],l=h.level;if(feed(h,+i))update(h.level>l?'Level up! · '+h.level:CELLS[i]+' · +'+CELL_XP[i]+' XP');else toast('Need more coins or cells')},
- badge:i=>badge(+i),equip:i=>{if(equip(G.heroes[V.id],+i)){closePopup();update('Badge equipped')}},
- allBadges:()=>{const n=BADGES.filter((_,i)=>equip(G.heroes[V.id],i)).length;update(n?n+' equipped':'Tap a badge to find materials')},
- promote:()=>{if(promote(G.heroes[V.id]))update('Promoted to '+TIERS[G.heroes[V.id].rank])},
+ star:starAction,feed:i=>trainAction(+i),
+ badge:i=>badge(+i),equip:i=>badgeAction([+i]),
+ allBadges:()=>badgeAction(BADGES.map((_,i)=>i)),promote:promoteAction,
  levelMove:i=>{if(levelMove(G.heroes[V.id],+i))update('Skill upgraded');else toast('Need more coins or tokens')}
 });
+function starAction(){
+  const h=G.heroes[V.id];
+  if(!starUp(h))return;
+  update();
+  const star=app.querySelector('.heroStars span:last-child');
+  star.classList.add('newStar');
+  heroBurst(h,h.stars===1?'Hero unlocked!':h.stars+' stars!','#ffdf60',170);
+}
+function trainAction(i){
+  const h=G.heroes[V.id],old=h.level;
+  if(!feed(h,i))return toast('Need more coins or cells');
+  update();
+  if(h.level>old)heroBurst(h,'Level '+h.level+'!','#63faff');
+  else{
+    const meter=app.querySelector('.folioBody .bar');
+    meter?.classList.add('trained');
+    toast(CELLS[i]+' · +'+num(CELL_XP[i])+' XP');
+  }
+}
+function badgeAction(slots){
+  const h=G.heroes[V.id],equipped=slots.filter(i=>equip(h,i));
+  if(!equipped.length)return toast('Tap a badge to find materials');
+  closePopup();update();
+  equipped.forEach((slot,index)=>{
+    const el=app.querySelector(`[data-do="badge:${slot}"]`);
+    el.style.setProperty('--lag',index*65+'ms');
+    el.classList.add('snapBadge');
+  });
+  blip(760,.17,.025,'triangle');
+}
+function heroBurst(h,label,color,delay=0,power=null){
+  const view=app.querySelector('.showcase');
+  if(!view)return;
+  view.querySelector('.riseFX')?.remove();
+  const fx=document.createElement('div');
+  fx.className='riseFX';
+  fx.style.cssText=`--tone:${color};--lag:${delay}ms`;
+  fx.innerHTML=`<div class="powerAura"></div><div class="powerRing"></div>
+    <div class="upgradeTag">${label}${power==null?'':`<small>Team power <b>${num(power)}</b></small>`}</div>`;
+  view.append(fx);
+  if(power!=null)uiTween(fx.querySelector('b'),0,power,695,delay);
+  const art=view.querySelector('.bodyArt');
+  if(!calmUI())art.animate([{transform:'none'},{transform:'translateY(-1.15rem) scale(1.09)',filter:'brightness(1.7)'},{transform:'none'}],{duration:560,delay});
+  setTimeout(()=>{
+    if(!fx.isConnected)return;
+    uiSpray(fx,50,51,24,h.stars===1&&label==='Hero unlocked!');
+    blip(980,.25,.025,'triangle');
+  },delay);
+  setTimeout(()=>fx.remove(),delay+1590);
+}
+function promoteAction(){
+  const h=G.heroes[V.id],slots=[...app.querySelectorAll('.wheelBtn.worn')];
+  if(slots.length!==6||!promote(h))return;
+  // Capture the old wheel before repainting. The save is never dependent on
+  // animation completion and the counter shows the actual active party total.
+  save();
+  const origins=slots.map(el=>({box:el.getBoundingClientRect(),art:el.querySelector('.item').outerHTML}));
+  render(true);
+  const view=app.querySelector('.heroSplit'),end=view.querySelector('.bodyArt').getBoundingClientRect();
+  const delay=calmUI()?0:540;
+  if(delay){
+    const wheel=view.querySelector('.wheel');
+    const mid=wheel.getBoundingClientRect();
+    wheel.animate([{opacity:0},{opacity:1}],{duration:300,delay:320,fill:'backwards'});
+    origins.forEach(({box,art},i)=>{
+      const badge=document.createElement('div');
+      badge.className='promoFlight';badge.innerHTML=art;
+      const x=box.left+box.width/2,y=box.top+box.height/2;
+      badge.style.cssText=`left:${x}px;top:${y}px;width:${box.width}px`;
+      view.append(badge);
+      const travel=rect=>`translate(${rect.left+rect.width/2-x}px,${rect.top+rect.height/2-y}px)`;
+      badge.animate([{transform:'scale(1)'},{transform:'scale(1.19)',offset:.16},
+        {transform:travel(mid)+' scale(.83) rotate(120deg)',offset:.52},
+        {transform:travel(end)+' scale(.14) rotate(330deg)',opacity:0}],
+        {duration:540,delay:i*18,easing:'ease-in-out',fill:'both'}).onfinish=()=>badge.remove();
+    });
+  }
+  heroBurst(h,TIERS[h.rank]+' · Promoted!',COLORS[h.rank],delay,teamPower(G.party.map(i=>stats(G.heroes[i]))));
+}
+
+

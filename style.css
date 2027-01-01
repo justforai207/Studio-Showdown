@@ -92,3 +92,32 @@ header h1{flex:1;min-width:0;text-shadow:0 .16rem #23113f}
 .navHero:first-child{background:linear-gradient(#3fbcff,#2055c7);border-color:#9eeaff}
 .navHero .ico{width:1.55rem;height:1.55rem}.navHero .item{width:2rem}
 .pan{position:absolute;right:var(--e);top:44%;background:#190c32bb;padding:.7rem .23rem;border-radius:1rem 0 0 1rem}
+
+/* Tactile controls. Independent scale keeps absolute map pins centred. */
+button{transition:scale .3s cubic-bezier(.2,1.85,.32,1),filter .12s,box-shadow .14s}
+button:active:not(:disabled){scale:.91 .87;transition-duration:55ms;filter:brightness(1.21)}
+.heroCard:active:not(:disabled),.pick:active:not(:disabled){scale:.92 .86}
+.dialog{animation:dialogSpring .24s cubic-bezier(.2,1.32,.35,1)}
+@keyframes dialogSpring{from{opacity:0;scale:.89;translate:0 .65rem}}
+.navHero{position:relative}
+.ping{display:grid;place-items:center;text-align:center;font:1rem/1.14rem Show;color:white;animation:pipPulse 1.65s ease-in-out infinite;box-shadow:0 0 0 .17rem #ff338732,0 0 .7rem #ff3387}
+@keyframes pipPulse{0%,45%,100%{scale:1}15%{scale:1.23}29%{scale:.94}}
+.cityAir{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.cityAir i{position:absolute;width:45vh;height:12vh;top:7%;left:6%;opacity:.32;animation:cloudPass 33s ease-in-out infinite alternate;background:radial-gradient(ellipse at 25% 70%,#fff9,transparent 36%),radial-gradient(ellipse at 44% 50%,#ffefd5bf,transparent 53%),radial-gradient(ellipse at 66% 69%,#feefff9c,transparent 40%)}
+.cityAir i:nth-child(2){left:42%;top:3%;scale:1.36;animation-delay:-20s}
+.cityAir i:nth-child(3){left:74%;top:9%;animation-delay:-13s}
+.cityAir b{position:absolute;width:.23rem;height:.23rem;border-radius:50%;background:#fff5b3;box-shadow:0 0 .4rem .12rem #ffde7499;animation:firefly 6s ease-in-out infinite}
+.landmark:before{content:"";position:absolute;inset:-10% -20% 8%;background:radial-gradient(closest-side,#ffe7a854,transparent);animation:pinLight 3.7s ease-in-out infinite alternate;pointer-events:none}
+.landmark:nth-child(even):before{animation-delay:-2.5s}
+.landmark:has(small):before{display:none}
+@keyframes pinLight{from{opacity:.24;scale:.74}to{opacity:1;scale:1.08}}
+@keyframes cloudPass{to{translate:30vh -2vh}}
+@keyframes firefly{0%,100%{opacity:0}38%{opacity:.93}to{translate:3rem -6rem}}
+.uiSpark{position:absolute;z-index:8;width:.37rem;aspect-ratio:1;pointer-events:none;box-shadow:0 0 .43rem #fff8;rotate:45deg}
+.uiSpark.ribbon{width:.32rem;aspect-ratio:1/2;box-shadow:none}
+@media(prefers-reduced-motion:reduce){
+  button{transition:none}
+  .dialog,.cityAir *,.landmark:before,.ping{animation:none}
+  .cityAir b{display:none}
+}
+

@@ -119,3 +119,118 @@
 .arena .league .item{width:4.55rem;margin:.19rem auto}
 .arena .league p{margin:.38rem 0}
 .arena .league .pill{margin:.32rem auto}
+
+/* Full-screen reward stage */
+.prizeStage{--tone:#ffdc77;position:fixed;inset:0;z-index:165;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:env(safe-area-inset-top) calc(var(--e) + 1.2rem) env(safe-area-inset-bottom) calc(var(--s) + 1.2rem);background:radial-gradient(ellipse at 50% 55%,#553988,#1d1042 68%,#090824)}
+.prizeStage:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 57%,var(--tone),transparent 64%);opacity:.17;pointer-events:none}
+.prizeRays{pointer-events:none;position:absolute;z-index:-1;top:50%;left:50%;translate:-50% -50%;width:min(165vh,100vw);aspect-ratio:1;opacity:.12;background:repeating-conic-gradient(from 9deg,var(--tone) 0deg 6deg,transparent 7deg 18deg);mask-image:radial-gradient(closest-side,#000,transparent);animation:prizeTurn 36s linear infinite}
+@keyframes prizeTurn{to{rotate:360deg}}
+.prizeWallet{display:flex;gap:1.45rem;align-items:center;justify-content:center;position:absolute;top:max(.68rem,env(safe-area-inset-top));z-index:10}
+.prizeWallet>span{display:flex;align-items:center;border-radius:4rem;background:#090721bc;box-shadow:0 1px 0 #e8e2ff52,inset 0 .15rem .35rem #05051f;padding:0 .84rem 0 0;gap:.39rem;min-width:6.2rem;height:1.97rem;font-size:1.18rem}
+.prizeWallet .item{width:2.18rem;margin-left:-.26rem}
+.prizeWallet small{color:#9eefff;white-space:nowrap}
+.prizeWallet b{font-variant-numeric:tabular-nums}
+.xpChip{display:inline-grid;place-items:center;flex:none;aspect-ratio:1;width:2rem;border-radius:45% 45% 54% 54%;background:linear-gradient(#47f5fa,#3e7bf8 62%,#5537c7);border:.13rem solid #a7faff;box-shadow:inset 0 -.2rem .22rem #4531b3,0 .14rem .26rem #130934;font:italic .88rem Show;color:white;text-shadow:0 .11rem #20448b}
+.prizeSheet{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:.36rem;width:100%;height:calc(100% - 3.5rem);margin-top:3.2rem;z-index:2}
+.prizeHead{text-align:center;animation:prizeTitle .36s cubic-bezier(.23,1.55,.4,1)}
+.prizeHead small,.castSpot small{color:#fff0ab;letter-spacing:.17em;text-transform:uppercase;font-size:.88rem}
+.prizeHead h2,.crateShow h2{font-size:1.95rem;font-style:italic;color:#fff6c8;text-shadow:0 .17rem #6e377c,0 .28rem .47rem #180b37;line-height:1.2}
+.prizeHead small:before,.prizeHead small:after{content:"";display:inline-block;width:3.25rem;height:1px;vertical-align:middle;background:linear-gradient(90deg,transparent,#ffdf82);margin:0 .5rem}
+.prizeHead small:after{scale:-1 1}
+@keyframes prizeTitle{from{opacity:.1;scale:1.65;translate:0 -.8rem}}
+.prizeStage .results{width:min(38rem,87vw);gap:.75rem}
+.prizeStage .results>div{padding:.18rem .44rem;display:flex;align-items:center;justify-content:center;gap:.34rem;border:1px solid #e5d5ff2b;background:#18103a88;width:19%;border-radius:.58rem}
+.prizeStage .results .portrait{width:2.03rem;border-radius:.38rem;background:#504688}
+.prizeStage .results small{font-size:.86rem;line-height:1;color:#f1eeff}
+.prizeCards{display:grid;gap:.74rem;grid-template-columns:repeat(var(--columns),minmax(0,1fr));width:min(94%,calc(var(--columns) * 8.5rem));perspective:58rem}
+.prizeCard{display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-width:0;height:9rem;isolation:isolate;overflow:hidden;border-radius:.82rem;border:.12rem solid var(--inked);background:linear-gradient(159deg,#393672,#1a123c 83%);box-shadow:0 .21rem .29rem #1006298c,inset 0 0 .75rem #ffffff25,0 0 .67rem color-mix(in srgb,var(--inked) 37%,transparent);animation:prizeFlip .49s var(--lag) cubic-bezier(.19,.78,.28,1.14) backwards;padding:.18rem .32rem}
+.prizeCard:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 22%,var(--inked),transparent 72%);opacity:.62}
+.prizeCard:after{content:"";position:absolute;inset:-10% -45%;background:linear-gradient(112deg,transparent 39%,#fff8 50%,transparent 62%);animation:cardShine .63s calc(var(--lag) + .16s) backwards;translate:100% 0}
+@keyframes cardShine{from{translate:-100% 0}}
+@keyframes prizeFlip{0%{opacity:0;transform:translateY(1.9rem) rotateY(107deg) scale(.45)}64%{opacity:1;transform:rotateY(-11deg) scale(1.065)}to{transform:none}}
+.prizeArt{display:grid;place-items:center;width:4.25rem;height:4.25rem;filter:drop-shadow(0 .18rem .15rem #11092582)}
+.prizeArt .sprite{width:100%}
+.prizeArt .portrait{border-radius:.57rem}
+.prizeArt .xpChip{width:86%;font-size:1.47rem}
+.prizeArt .ico{width:85%;height:85%}
+.prizeCard strong{color:#fff5b1;font:1.26rem/1.16 Show;margin:.16rem 0}
+.prizeCard>span{font-size:1rem;line-height:1;overflow-wrap:anywhere}
+.prizeCards.compact{gap:.54rem;width:min(96%,calc(var(--columns)*8.85rem))}
+.compact .prizeCard{height:5.68rem;display:grid;grid-template-columns:36% 64%;grid-template-rows:46% 54%;gap:0;padding:.23rem;text-align:center}
+.compact .prizeArt{grid-row:span 2;width:100%;height:auto;aspect-ratio:1}
+.compact .prizeArt .xpChip{font-size:.77rem}
+.compact .prizeCard strong{font-size:1.05rem;align-self:end;margin:0}
+.compact .prizeCard>span{font-size:.88rem;align-self:start;padding:.09rem .07rem 0}
+.battlePrizes .prizeCards:not(.compact) .prizeCard{height:8rem}
+.prizeButtons{display:flex;align-items:center;justify-content:center;gap:1rem;min-height:2.78rem}
+.prizeButtons .pill{min-width:9.5rem;font-size:1.19rem;font-weight:bold;min-height:2.72rem}
+.prizeButtons .green{background:linear-gradient(#70ed9a,#21c87b 52%,#14a462);box-shadow:inset 0 .16rem .12rem #bbffcf9c,0 .21rem #08664f,0 .27rem 1rem #32eb8857}
+.lootFlight{position:fixed;z-index:12;translate:-50% -50%;pointer-events:none}
+.lootFlight .item{width:2.14rem}
+.banking .prizeCard{transition:filter .36s;filter:brightness(.8)}
+.banked .prizeButtons{animation:dialogSpring .22s ease-out}
+
+
+/* The lid and base reuse complementary halves of the same atlas cell. */
+.crateShow .prizeRays{animation:buildRays 1.65s ease-in both}
+@keyframes buildRays{0%,27%{opacity:0;scale:.46}75%{opacity:.82;scale:1.2;rotate:65deg}100%{opacity:.18;scale:1.7;rotate:95deg}}
+.crateShow h2{position:absolute;bottom:11%;color:var(--tone)}
+.crateShow>.pill{position:absolute;right:calc(var(--e) + 1rem);top:1rem;z-index:10}
+.crateHalo{position:absolute;width:39vh;height:7vh;top:65%;border-radius:100%;background:radial-gradient(ellipse,#fff,var(--tone) 28%,transparent 70%);animation:crateGlow 1.66s ease both}
+@keyframes crateGlow{0%,16%{opacity:0;scale:.6}23%,73%{opacity:.98;scale:1.22}30%{opacity:.42;scale:.92}100%{opacity:0;scale:2}}
+.crateDrop{position:relative;width:39vh;aspect-ratio:1;animation:dropIn .69s both;transform-origin:bottom}
+.crateBox,.crateLid,.crateBase{position:absolute;inset:0}
+.crateBox{animation:rattle .1s .62s 7 alternate linear;filter:drop-shadow(0 0 1rem var(--tone))}
+.crateBox .item{width:100%}
+.crateLid{clip-path:inset(0 0 50%);animation:lidOff .39s 1.27s ease-out forwards}
+.crateBase{clip-path:inset(49.6% 0 0);animation:baseOut .33s 1.32s ease-in forwards}
+.crateFlash{position:absolute;inset:0;background:radial-gradient(closest-side,#fff 15%,var(--tone) 49%,transparent 99%);animation:crateHit .47s 1.23s both;pointer-events:none}
+@keyframes dropIn{0%{transform:translateY(-100vh) rotate(-14deg)}48%{transform:scale(1.17,.76)}68%{transform:translateY(-8vh) rotate(4deg)}85%{transform:scale(1.07,.92)}100%{transform:none}}
+@keyframes rattle{from{transform:translateX(-.27rem) rotate(-4deg)}to{transform:translateX(.27rem) rotate(4deg)}}
+@keyframes lidOff{to{transform:translate(-1rem,-31vh) rotate(-27deg);opacity:0}}
+@keyframes baseOut{to{transform:translateY(4vh) scale(.65);opacity:0}}
+@keyframes crateHit{0%{opacity:0;scale:.06}32%{opacity:.96;scale:1.16}to{opacity:0;scale:1.75}}
+.castSpot{display:flex;align-items:center;width:min(32rem,85vw);justify-content:center;gap:1.3rem;position:relative;height:5.35rem;background:linear-gradient(95deg,transparent,#2a155dfc 32%,#10092fbd 74%,transparent);animation:bannerIn .42s cubic-bezier(.17,.76,.25,1.17)}
+.castSpot:before,.castSpot:after{content:'';position:absolute;inset:0 0 auto;height:.09rem;background:linear-gradient(90deg,transparent,#ffeeb3,transparent)}
+.castSpot:after{top:auto;bottom:0}
+.castSpot .bodyArt{width:6.15rem;filter:drop-shadow(0 0 .52rem var(--tone));z-index:1}
+.castSpot h3{font-size:1.4rem;margin:.16rem 0}
+.castSpot b{font-size:.99rem;color:#9affd5}
+.openedCrate:has(.castSpot) .prizeCard{height:7.6rem}
+.openedCrate:has(.castSpot) .prizeArt{width:3.45rem;height:3.45rem}
+.openedCrate:has(.castSpot) .prizeRays{opacity:.31}
+@keyframes bannerIn{from{translate:-50% 0;opacity:0}}
+/* Hero advancement */
+.heroStars span{display:inline-block;color:#ffdb43;position:relative;text-shadow:0 .09rem #b75011,0 0 .35rem #ffcd5673}
+.newStar{animation:slamStar .48s ease-out;z-index:5}
+.newStar:after,.snapBadge:after,.powerRing{content:'';position:absolute;inset:0;pointer-events:none;border:.14rem solid #fffbc7;border-radius:50%;box-shadow:0 0 .52rem #ffdf72;animation:prizeWave .53s var(--lag,.23s) both}
+@keyframes slamStar{0%{scale:5;opacity:0;rotate:-70deg;translate:0 1rem}53%{scale:.82;opacity:1}74%{scale:1.4}100%{scale:1}}
+@keyframes prizeWave{from{opacity:0;scale:.46}24%{opacity:1}100%{opacity:0;scale:2.5}}
+.snapBadge .item{animation:snapIn .45s var(--lag) backwards}
+.snapBadge:after{animation-delay:calc(var(--lag) + .22s)}
+@keyframes snapIn{0%{opacity:0;scale:1.95;rotate:-57deg}50%{opacity:1;scale:.78;filter:brightness(2.7)}77%{scale:1.14}to{scale:1}}
+.trained{animation:xpFlash .45s ease}
+@keyframes xpFlash{40%{filter:brightness(2);box-shadow:0 0 .83rem #5affe7}}
+.promoFlight{position:fixed;z-index:115;pointer-events:none;translate:-50% -50%;filter:drop-shadow(0 0 .4rem #fff69d)}
+.promoFlight .item{width:100%}
+.riseFX{position:absolute;inset:0;pointer-events:none;z-index:12}
+.powerAura{position:absolute;inset:19% 5% 4%;border-radius:45%;background:radial-gradient(ellipse at 50% 83%,var(--tone),transparent 65%),repeating-linear-gradient(92deg,transparent 0 8%,#ffffff88 9%,transparent 10% 14%);mask-image:radial-gradient(closest-side,#000,transparent);animation:auraLift .79s var(--lag) both}
+.powerRing{inset:auto;top:55%;left:50%;translate:-50% -50%;width:34%;aspect-ratio:1;border-color:var(--tone);box-shadow:0 0 .74rem var(--tone)}
+.upgradeTag{position:absolute;width:100%;bottom:10%;padding:.42rem .2rem;font:italic 1.42rem Show;text-transform:uppercase;color:white;text-shadow:0 .13rem #251043,0 0 .46rem var(--tone);background:linear-gradient(100deg,transparent,#1a1446f7 23% 77%,transparent);animation:titleUp 1.55s var(--lag) both}
+.upgradeTag small{font:1.14rem Cond;color:var(--tone)}
+.upgradeTag b{color:white}
+@keyframes auraLift{0%{translate:0 28%;scale:.65 .26;opacity:0}41%{opacity:.85}100%{translate:0 -24%;scale:1.27 1.55;opacity:0}}
+@keyframes titleUp{0%{opacity:0;scale:.38}18%{opacity:1;scale:1.13}28%,80%{scale:1;opacity:1}100%{translate:0 -1rem;opacity:0}}
+@media(max-aspect-ratio:8/5){
+ .prizeCards.compact{width:100%;gap:.34rem}
+ .compact .prizeCard{grid-template-columns:30% 70%}
+ .compact .prizeCard>span{font-size:.78rem}
+ .prizeStage .results{gap:.35rem}
+ .prizeHead h2{font-size:1.65rem}
+}
+@media(prefers-reduced-motion:reduce){
+ .prizeStage *,.riseFX *,.snapBadge .item,.newStar,.trained{animation:none!important}
+ .powerAura,.powerRing,.newStar:after,.snapBadge:after{display:none}
+}
+
+
