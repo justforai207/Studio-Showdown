@@ -121,3 +121,29 @@ button:active:not(:disabled){scale:.91 .87;transition-duration:55ms;filter:brigh
   .cityAir b{display:none}
 }
 
+/* Place the rankings tower in the plaza between the shop and Studio Tower. */
+.monument{left:49.6%;top:14.5%;width:7.4%;height:41%;transform:none;translate:-50% 0;
+  justify-content:flex-start;isolation:isolate;touch-action:pan-x}
+.monument img{position:relative;height:83%;width:auto;pointer-events:none;filter:drop-shadow(0 .14rem .08rem #381032b3)}
+.monument:before{inset:0 -32% 9%;background:radial-gradient(closest-side,#fff59991,transparent)}
+.monument:after{content:'';position:absolute;z-index:-1;width:99%;top:76.5%;height:8%;
+  background:radial-gradient(ellipse,#321126bf,transparent 72%)}
+.monument span{margin-top:-.13rem;border-color:#ffeaa4;color:#fff2ba;
+  font-size:.96rem;padding:.39rem .58rem;background:linear-gradient(#702f70,#2d1646);box-shadow:0 .17rem #451e38,0 .18rem .52rem #35122e}
+.monument span:before{display:none}
+.hubfoot .rankNav{color:#fff0ae;border-color:#ffc965;background:linear-gradient(#714176,#33183e)}
+.rankNav img{height:2.4rem;flex:none}
+.hubfoot .profileTag{min-width:8.45rem;max-width:24vw}
+.profileTag>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-aspect-ratio:21/10){
+  .hubfoot .navHero{padding:.2rem .61rem;gap:.32rem;font-size:.94rem}
+  .hubfoot .docknav{gap:.32rem}
+  .monument{top:15.5%;height:41%}
+  .monument span{padding:.42rem .4rem;font-size:.88rem}
+  .panorama .landmark:not(.monument) span{padding-inline:.59rem;font-size:1.02rem}
+}
+@media(max-aspect-ratio:3/2){
+  .hubfoot .navHero{padding-inline:.4rem;font-size:.88rem}
+  .hubfoot .profileTag{max-width:23vw}
+}
+

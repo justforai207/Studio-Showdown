@@ -65,6 +65,7 @@ function go(page,data={}){
 }
 function back(){
   if(fanfare){if(!fanfare.busy)A.collect();return}
+  if(modal.querySelector('.profileBack')){A.profileBack();return}
   if(app.classList.contains('combat')&&modal.innerHTML){A.done();return}
   if(modal.innerHTML){closePopup();return}
   V=stack.pop()||{page:'home'};render();
@@ -109,16 +110,18 @@ function refreshClocks(){
   if(cache)cache.textContent=navigator.serviceWorker?.controller||document.body.dataset.offline==='ready'?'Offline ready':location.protocol==='file:'?'File preview · use Pages for offline install':document.body.dataset.offline==='failed'?'Cache unavailable':'Installing offline files…';
 }
 function clock(weekly=false){return `<span class="timer" data-until="${(weekly?G.week*7+4:G.day+1)*86400000}"></span>`}
+const monumentArt='<img src="./assets/leaderboard_monument.webp" alt="" draggable="false">';
 function home(){
-  const stops=[['Campaign','map',12,47],['Arena','arena',21,74],['Crates & Shop','shop:0',36,50],['Supply Docks','docks',51,78,8],['Studio Tower','tower',63,43,20],['Boss Raids','raid',77,71],['Clan Hub','clan',89,44]];
-  return `<div class="city"><div class="panorama">${cityAir()}${stops.map(([label,to,x,y,level])=>`<button data-do="${to}" style="left:${x}%;top:${y}%" class="landmark ${to==='map'?'mainPin':''}"><span>${label}${level>G.level?' '+icon('lock'):''}</span>${level>G.level?'<small>LV '+level+'</small>':''}</button>`).join('')}</div></div>
+  const stops=[['Campaign','map',12,47],['Arena','arena',21,72],['Crates & Shop','shop:0',36,50],['Supply Docks','docks',51,72,8],['Studio Tower','tower',63,43,20],['Boss Raids','raid',77,71],['Clan Hub','clan',89,44]];
+  return `<div class="city"><div class="panorama">${cityAir()}${stops.map(([label,to,x,y,level])=>`<button data-do="${to}" style="left:${x}%;top:${y}%" class="landmark ${to==='map'?'mainPin':''}"><span>${label}${level>G.level?' '+icon('lock'):''}</span>${level>G.level?'<small>LV '+level+'</small>':''}</button>`).join('')}
+  <button class="landmark monument" data-do="leaders">${monumentArt}<span>Leaderboards</span></button></div></div>
   <header class="hubhead"><div class="brand"><img src="./assets/icon-512.webp">Studio<br>Showdown</div>${money()}${btn(icon('menu'),'menu','round')}</header>
   <div class="hubfoot">${btn(avatar(G.party[0])+`<span>${safe(G.name)}<small>LV ${G.level}</small>${bar(G.xp,profileXPToNext(G.level))}</span>`,'profile','profileTag')}
-  <div class="docknav">${btn(icon('team')+' Heroes','roster','navHero')}${btn(icon('quests')+' Quests','quests','navHero')}${btn(item(32)+' Crates','shop:0','navHero')}</div></div>
+  <div class="docknav">${btn(icon('team')+' Heroes','roster','navHero')}${btn(icon('quests')+' Quests','quests','navHero')}${btn(item(32)+' Crates','shop:0','navHero')}${btn(monumentArt+' Leaderboards','leaders','navHero rankNav')}</div></div>
   ${btn(icon('next'),'pan','pan')}`;
 }
 function menu(){
-  const entries=[['City','home'],['Heroes','roster'],['Campaign','map'],['Arena','arena'],['Shop','shop:0'],['Supply Docks','docks'],['Studio Tower','tower'],['Boss Raids','raid'],['Clan Hub','clan'],['Leaderboard','leaders'],['Quests','quests'],['Profile','profile'],['Endless Waves','endless']];
+  const entries=[['City','home'],['Heroes','roster'],['Campaign','map'],['Arena','arena'],['Shop','shop:0'],['Supply Docks','docks'],['Studio Tower','tower'],['Boss Raids','raid'],['Clan Hub','clan'],['Leaderboards','leaders'],['Quests','quests'],['Profile','profile'],['Endless Waves','endless']];
   popup('Studio Showdown',`<div class="menuGrid">${entries.map(([s,k])=>pill(s,k)).join('')}</div>`);
 }
 Object.assign(A,{close:closePopup,back,home:()=>go('home'),menu,pan:()=>{const el=app.querySelector('.city');el.scrollTo({left:el.scrollLeft>=el.scrollWidth-el.clientWidth-5?0:el.scrollLeft+el.clientWidth*.64,behavior:'smooth'})},
@@ -127,6 +130,51 @@ Object.assign(A,{close:closePopup,back,home:()=>go('home'),menu,pan:()=>{const e
  refill:()=>{if(!buy(G,0))return toast('Need 30 diamonds');closePopup();update('Stamina +60')},
  endless:()=>popup('Endless Waves',`<div class="runes">${RUNES.map((_,i)=>sprite('rune',i)).join('')}</div><p>Coming after launch. Survive escalating waves for coloured Runes, coins and XP. Runes cannot drop or be equipped in V1.</p>`)
 });
+
+// Keep a pinned card outside the list scroller. A pinned result never
+// consumes a place in the top 100 players or top 50 clans.
+function boardRow(row,guilds){
+  const {id,rank,own,score}=row;
+  const c=G.social.clubs[guilds?id:guildByPlayer(G,id)];
+  const label=guilds?guildName(c):clanWho(id);
+  const level=guilds?clanLevel(c):own?G.level:G.people[id][2];
+  const subtitle=guilds?'Lv '+level+' · '+clubCount(c)+'/20 members':'Profile Lv '+level;
+  const badge=guilds?warBadge(c):c?clanCrest(c.crest)+'<span>'+guildName(c)+'</span>':'Free agent';
+  const art=guilds?clanCrest(c.crest):guildAvatar(id);
+  const status=own?'<b class="boardYou">'+(guilds?'Your clan':'You')+'</b>':'';
+  const medal=rank<=3?' medal'+rank:'';
+  return btn(`<span class="boardPlace"><b>#${rank}</b></span>${art}
+    <span class="boardIdentity"><span><strong>${label}</strong>${status}</span><small>${subtitle}</small></span>
+    <span class="boardClub">${badge}</span>
+    <strong class="boardValue">${num(score)}</strong>${icon('next')}`,
+    (guilds?'profileClan:':'member:')+id,'boardRow'+medal+(own?' boardOwn':''));
+}
+function leaderboards(){
+  const guilds=V.tab===2;
+  const {top,pinned,count,limit}=globalStandings(G,V.tab);
+  const totals=`<span class="boardCount">Top ${limit} <span>of ${num(count)} ${guilds?'clans':'players'}</span></span>`;
+  return screenHeader(monumentArt+'Leaderboards',totals+pill('Find clans','browseClans','small dark'))+
+    `<section class="globalBoard">
+      ${tabs(['Best Team Power','Total Roster Power','Clan Power'],V.tab)}
+      ${pinned?'<div class="boardPin">'+boardRow(pinned,guilds)+'</div>':''}
+      <div class="scroll keep boardList">${top.map(row=>boardRow(row,guilds)).join('')}</div>
+    </section>`;
+}
+// Populate the in-memory scores during spare frames on the initial city
+// screen. Opening a table early still calculates any remaining rivals.
+function warmStandings(){
+  if(!window.requestIdleCallback)return;
+  const world=G;
+  let i=0;
+  function batch(deadline){
+    if(world!==G||V.page!=='home'||document.hidden)return;
+    const stop=performance.now()+4;
+    while(i<world.people.length&&deadline.timeRemaining()>1&&performance.now()<stop)
+      playerPower(world,i++);
+    if(i<world.people.length)window.requestIdleCallback(batch);
+  }
+  window.requestIdleCallback(batch);
+}
 
 // Presentation only. The economy has already granted and saved every prize.
 const calmUI=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -572,9 +620,11 @@ function warSquad(){
 // The document listeners in the legacy map finish first. At the window
 // phase install the Campaign and Arena routes, retaining all other modes.
 function installCampaign(){
+  warmStandings();
   const otherSquad=views.squad,otherFight=A.fight,otherAdvance=A.advance;
   views.intel=intelScreen;
-  views.leaders=views.browse=clubBoard;
+  views.leaders=leaderboards;
+  views.browse=clubBoard;
   views.warLog=warLogPage;
   const otherChoose=A.choose;
   A.choose=(type,n,season)=>{
@@ -650,5 +700,4 @@ function installCampaign(){
   };
 }
 window.addEventListener('DOMContentLoaded',installCampaign,{once:true});
-
 

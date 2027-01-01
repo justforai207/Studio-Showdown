@@ -9,7 +9,7 @@ function rivalFace(c){
 }
 function refreshStandings(){
   if(document.hidden||modal.firstChild)return;
-  if((V.page==='arena'||V.page==='clan'||V.page==='warLog')&&app.classList.contains(V.page))render(true);
+  if((V.page==='arena'||V.page==='clan'||V.page==='warLog'||V.page==='leaders')&&app.classList.contains(V.page))render(true);
 }
 // The same clock drives both the season banner and the defense lock.
 function arenaTime(ms){
@@ -168,7 +168,6 @@ function guildTag(c){
 const isHomeClub=c=>c===myClub(G);
 const guildName=c=>safe(c.name);
 const clanWho=id=>safe(clanPlayer(G,id));
-const clubLink=c=>btn(guildName(c)+icon('next'),'inspectClan:'+c.id,'guildLink');
 function streakPips(c){
   const text=Array.from({length:3},(_,i)=>i<Math.abs(c.streak)?c.streak>0?'W':'L':'_').join('-');
   return `<b class="streak ${c.streak<0?'loss':''}" aria-label="Streak ${text}">${text}</b>`;
@@ -181,12 +180,13 @@ function memberStatus(id){
   return minutes<6?'Online':'Last seen '+(minutes<60?minutes+'m':Math.floor(minutes/60)+'h')+' ago';
 }
 function guildAvatar(id){
-  const first=id===PLAYER_SEAT?G.party[0]:rivalLineup(G,id,G.people[id][1])[0];
-  return `<span class="guildAvatar">${avatar(first)}<i class="${memberStatus(id)==='Online'?'here':''}"></i></span>`;
+  // Rivals pick a stable favourite from their five, including backliners.
+  const face=id===PLAYER_SEAT?G.party[0]:rivalLineup(G,id,G.people[id][1])[Math.floor(rivalRoll(G.seed,id,317)*5)];
+  return `<span class="guildAvatar">${avatar(face)}<i class="${memberStatus(id)==='Online'?'here':''}"></i></span>`;
 }
 function guildHeader(title){
   return screenHeader(title,`<span class="guildMoney">${guildCoin} ${num(G.clanCoins)}</span>
-    ${pill('Find clans','browseClans','small dark')}${pill('Leaderboard','leaders','small')}`);
+    ${pill('Find clans','browseClans','small dark')}${pill('Leaderboards','leaders:2','small')}`);
 }
 function guildCard(c){
   const own=isHomeClub(c),why=clanAccess(G,c);
@@ -209,32 +209,31 @@ function memberRows(c){
     'member:'+id,'guildMember panel'+(id===PLAYER_SEAT?' mine':''))).join('')+
     (space?`<div class="panel">${space} open ${space===1?'seat':'seats'} · Requires profile level ${c.min}</div>`:'');
 }
+// The searchable recruitment directory stays separate from global ranks.
 function clubBoard(){
-  const s=G.social,ranked=V.page==='leaders',query=(V.query||'').toLowerCase();
-  const order=ranked?clans(G):s.clubs.map(c=>({id:c.id}));
-  const rows=order.map(({id,score},i)=>({c:s.clubs[id],score,number:i+1})).filter(({c})=>
-    (!query||(c.name+' '+guildTag(c)).toLowerCase().includes(query))&&
-    (ranked||V.filter===2||clubCount(c)<20&&(V.filter===1||c.min<=G.level)));
+  const s=G.social,query=(V.query||'').toLowerCase();
+  const rows=s.clubs.filter(c=>(!query||(c.name+' '+guildTag(c)).toLowerCase().includes(query))&&
+    (V.filter===2||clubCount(c)<20&&(V.filter===1||c.min<=G.level)));
   const count=15,pages=Math.max(1,Math.ceil(rows.length/count));
   V.index=clamp(V.index||0,0,pages-1);
-  return screenHeader(ranked?'Clan Leaderboard':'Find Clans',
+  return screenHeader('Find Clans',
     (myClub(G)?pill('My clan','clan','small green'):pill('Create clan','createClub','small green'))+
-    (ranked?pill('Find clans','browseClans','small dark'):pill('Leaderboard','leaders','small dark')))+
+    pill('Leaderboards','leaders:2','small dark'))+
     `<div class="guildBoard">
     <div class="boardTools">
       <input id="clanSearch" type="search" autocapitalize="off" maxlength="24" aria-label="Search clans" placeholder="Name or tag" value="${safe(V.query||'')}">
       ${pill('Search','searchClans','small')}
-      ${ranked?'<b class="flex">Total roster power</b>':tabs(['Eligible','Open','All'],V.filter||0,'clubFilter')}
+      ${tabs(['Eligible','Open','All'],V.filter||0,'clubFilter')}
       ${btn(icon('prev'),'clubPage:-1','round',!V.index)} ${V.index+1}/${pages} ${btn(icon('next'),'clubPage:1','round',V.index===pages-1)}</div>
-    <div class="scroll keep">${rows.slice(V.index*count,(V.index+1)*count).map(({c,score,number})=>{
+    <div class="scroll keep">${rows.slice(V.index*count,(V.index+1)*count).map(c=>{
       const open=clubCount(c)<20,own=isHomeClub(c);
-      return `<div class="panel guildEntry ${own?'mine':''}">${ranked?'<b class="gold">#'+number+'</b>':''}
+      return `<div class="panel guildEntry ${own?'mine':''}">
         ${btn(`${clanCrest(c.crest)}<span class="flex"><strong>${guildName(c)}</strong> <span class="mint">${guildTag(c)}</span>
-          <small>Lv ${clanLevel(c)} · ${clubCount(c)}/20 members · Requires Lv ${c.min}</small></span>${warBadge(c)}
-          ${ranked?'<b class="guildPower">'+num(score)+'</b>':''}${icon('next')}`,'inspectClan:'+c.id,'guildVisit')}
-        ${!ranked&&!own&&!myClub(G)?pill(!open?'Full':c.min>G.level?'Lv '+c.min:'Join','join:'+c.id,'small green',!!clanAccess(G,c)):''}</div>`;
+          <small>Lv ${clanLevel(c)} · ${clubCount(c)}/20 members · Requires Lv ${c.min}</small></span>${warBadge(c)}${icon('next')}`,'inspectClan:'+c.id,'guildVisit')}
+        ${!own&&!myClub(G)?pill(!open?'Full':c.min>G.level?'Lv '+c.min:'Join','join:'+c.id,'small green',!!clanAccess(G,c)):''}</div>`;
     }).join('')||'<p class="panel">No clans match. Try another name or show all clans.</p>'}</div></div>`;
 }
+
 function clubForm(create){
   const c=myClub(G);
   if(create&&c||!create&&!c)return;
@@ -286,23 +285,79 @@ function roleOptions(op,id){
     (free?[free]:slots).map(({v,j})=>pill(v===null?'Confirm role':v===PLAYER_SEAT?'Swap my role with '+clanWho(id):'Swap with '+clanWho(v),
       'applyRole:'+op+':'+id+':'+j,'wide '+(v===PLAYER_SEAT?'pinkBtn':'green'))).join(''));
 }
-function playerProfile(id,side=-1,index=-1){
+// Player and clan inspectors use a single dialog. Preserve the prior
+// inspector's scroll position without pushing pages on the City stack.
+function inspectProfile(entry,title,body,path){
+  const previous=modal.querySelector('.inspectDialog');
+  if(!path){
+    path=previous?.profilePath.slice()||[];
+    if(previous){
+      path.at(-1).scroll=previous.querySelector('.inspectScroll').scrollTop;
+    }
+  }
+  path.push(entry);
+  if(path.length>16)path.shift();
+  popup(title,body);
+  const dialog=modal.querySelector('.dialog'),bar=dialog.firstElementChild;
+  dialog.classList.add('inspectDialog',entry.kind==='clan'?'inspectGuild':'inspectPlayer');
+  dialog.setAttribute('role','dialog');
+  dialog.setAttribute('aria-modal','true');
+  dialog.setAttribute('aria-label',title);
+  dialog.profilePath=path;
+  bar.querySelector('button').setAttribute('aria-label','Close profile');
+  if(path.length>1)bar.insertAdjacentHTML('afterbegin',
+    `<button class="round profileBack" data-do="profileBack" aria-label="Previous profile">${icon('back')}</button>`);
+  const scroller=dialog.querySelector('.inspectScroll')||dialog.querySelector('.dialogbody');
+  scroller.classList.add('inspectScroll');
+  scroller.scrollTop=entry.scroll||0;
+}
+function previousProfile(){
+  const path=modal.querySelector('.inspectDialog')?.profilePath.slice(0,-1);
+  if(!path?.length)return closePopup();
+  const last=path.pop();
+  if(last.kind==='clan')clanProfile(last.id,path,last.scroll);
+  else playerProfile(last.id,last.side,last.index,path,last.scroll);
+}
+function clanProfile(id,path,scroll){
+  const c=G.social.clubs[id];
+  if(!c)return;
+  const body=`<div class="clanInspector">${guildCard(c)}
+    <section class="folio"><h3 class="guildRosterTitle">Members · ${clubCount(c)}/20</h3>
+      <div class="scroll inspectScroll">${memberRows(c)}</div></section></div>`;
+  inspectProfile({kind:'clan',id,scroll},'Clan profile',body,path);
+}
+function playerProfile(id,side=-1,index=-1,path,scroll){
+  if(id!==PLAYER_SEAT&&!G.people[id])return;
   const c=G.social.clubs[guildByPlayer(G,id)],team=clanLine(G,id);
-  const join=id===PLAYER_SEAT?G.social.since:G.social.joined[id];
+  const join=c?(id===PLAYER_SEAT?G.social.since:G.social.joined[id]):G.started;
   const role=c?clanRole(c.seats.indexOf(id)):-1;
   const status=memberStatus(id),level=id===PLAYER_SEAT?G.level:G.people[id][2];
+  const {best,total}=playerPower(G,id),{division,rank,simulated}=profileArena(G,id);
+  const details=c?btn(clanCrest(c.crest)+`<span>${guildName(c)}<small>${ROLE_NAMES[role]} · Clan Lv ${clanLevel(c)}</small></span>`+
+    icon('next'),'profileClan:'+c.id,'profileClub'):'<span class="profileClub freeAgent">Free agent</span>';
+  const date=new Date(join).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+  const combat=side>=0&&G.social.war?.grid?.[side]?.[index]?.id===id;
   const body=`<div class="memberProfile">
-    <div class="guildBio">${guildAvatar(id)}<div class="flex"><h3>${clanWho(id)}</h3>
-      <span>Profile Lv ${level} · <b class="${status==='Online'?'mint':''}">${status}</b></span>
-      <small>Joined: ${c?new Date(join).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'Free agent'}</small></div>
-      <div>${roleBadge(role)}${c?clubLink(c):''}</div></div>
-    <div class="guildStats"><span>Squad power <em>${num(teamPower(team))}</em></span>
-      <span>Roster power <em>${num(rosterPower(G,id))}</em></span></div>
-    ${side<0?'':warSlotControls(side,index,id)}
-    <small>Most recently used</small><div class="row5">${team.map(rivalFace).join('')}</div>
-    ${side<0?clanSettingsFor(id,c):''}</div>`;
-  popup('Player profile',body);
+    <aside class="profileBio">
+      <div class="guildBio">${guildAvatar(id)}<div class="flex"><h3>${clanWho(id)}</h3>
+        <span>Profile Lv ${level}</span><small class="${status==='Online'?'mint':''}">${status}</small></div></div>
+      <small>Joined: ${date}</small>
+      <div class="profileLeague">${arenaCrest(rank,division)}
+        <div><b class="guildRank gr${Math.floor(division/3)}">${ARENA_DIVISIONS[division]}</b>
+          <small>${simulated?'Simulated pool':'Arena pool'} #${rank}</small></div></div>
+      ${details}
+    </aside>
+    <section class="profileTeam">
+      <div class="guildStats"><span>Best squad power<em>${num(best)}</em></span>
+        <span>Total roster power<em>${num(total)}</em></span></div>
+      ${combat?warSlotControls(side,index,id):''}
+      <div class="profileLatest">Most recently used <small>Power ${num(teamPower(team))}</small></div>
+      <div class="row5">${team.map(rivalFace).join('')}</div>
+      ${side<0?clanSettingsFor(id,c):''}
+    </section></div>`;
+  inspectProfile({kind:'player',id,side,index,scroll},'Player profile',body,path);
 }
+
 function guildFeedView(c){
   const w=G.social.war,items=clanFeed(G,c);
   for(const hit of w.log){
@@ -329,7 +384,14 @@ function clan(){
 Object.assign(A,{
   arena:()=>go('arena'),
   clan:()=>go(myClub(G)?'clan':'browse'),
-  browseClans:()=>go('browse'),leaders:()=>go('leaders'),
+  browseClans:()=>go('browse'),
+  leaders:(tab=0)=>{
+    tick();save();
+    if(V.page==='leaders'){closePopup();V.tab=+tab;V.scroll=0;render();return}
+    go('leaders',{tab:+tab});
+  },
+  profileClan:id=>clanProfile(+id),
+  profileBack:previousProfile,
   inspectClan:id=>{if(G.social.clubs[+id])go('clan',{club:+id})},
   clubPage:n=>{V.index+=+n;V.scroll=0;render()},
   clubFilter:n=>{V.filter=+n;V.index=0;V.scroll=0;render()},
@@ -516,4 +578,3 @@ Object.assign(A,{
     go('squad',{m,squad:G.party.slice()});
   }
 });
-

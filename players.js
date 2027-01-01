@@ -346,6 +346,9 @@ function poolEvent(g,a,index,time){
   const seat=line.indexOf(PLAYER_SEAT);
   const first=seat<2?seat+1:seat>47?0:random()<seat/49?0:seat+1;
   const last=first===0?seat-1:49;
+  poolRivalFight(g,line,first,last,random);
+}
+function poolRivalFight(g,line,first,last,random){
   const from=first+1+Math.floor(random()*(last-first));
   const to=from-1-Math.floor(random()*Math.min(from-first,7));
   const strength=id=>{
@@ -353,6 +356,31 @@ function poolEvent(g,a,index,time){
     return (2-t)*.10+rivalRoll(g.seed,id,113)*.2+rivalRoll(g.seed,id,937)*.1;
   };
   if(random()<.48+strength(line[from])-strength(line[to]))takeSeat(line,line[from],line[to]);
+}
+// Only the human's live pool is stored. Reconstruct another division's
+// 50-seat competition on demand, without changing the live ladder or
+// awarding season loot. The last group borrows same-division sparring
+// rivals where its division is not a multiple of the pool size.
+function profileArena(g,id,now=Date.now()){
+  const a=g.arena,liveIndex=a.order.indexOf(id);
+  if(liveIndex>=0)return {division:a.division,rank:liveIndex+1,simulated:false};
+  const division=a.divisions[id],members=[],guests=[],live=new Set(a.order);
+  a.divisions.forEach((d,i)=>{
+    if(d===division)(live.has(i)?guests:members).push(i);
+  });
+  const seed=g.seed^Math.imul(a.season,0x43cab)^Math.imul(division+1,0x57d13b41);
+  shuffleRivals(members,rng(seed));
+  const offset=Math.floor(members.indexOf(id)/POOL_SIZE)*POOL_SIZE;
+  const line=members.slice(offset,offset+POOL_SIZE);
+  if(line.length<POOL_SIZE){
+    const others=members.slice(0,offset).concat(guests);
+    line.push(...shuffleRivals(others,rng(seed^23)).slice(0,POOL_SIZE-line.length));
+  }
+  const random=rng(seed^Math.imul(offset+1,0x9e3779b1));
+  shuffleRivals(line,random);
+  const steps=Math.floor((Math.min(now,a.end-1)-a.start)/poolCadence(division));
+  for(let i=0;i<steps;i++)poolRivalFight(g,line,0,line.length-1,random);
+  return {division,rank:line.indexOf(id)+1,simulated:true};
 }
 function advanceArena(g,now=Date.now()){
   const a=arenaState(g,now);
@@ -461,38 +489,72 @@ function socialState(g,now){
   }
   return s;
 }
-// AI rosters have a stable trained five and an expanding lower-level bench.
-// Profile and leaderboard totals use the same calculation. Cache AI totals
-// between progression updates, but always recalculate the player's roster.
+// The five strongest individual heroes can differ from the last battle
+// lineup. Share one pass over the unlocked collection for both boards.
 const socialPowerCache=new WeakMap(), benchValues=new Map();
-function rosterPower(g,id){
-  if(id===PLAYER_SEAT)return teamPower(g.heroes.filter(h=>h.stars).map(stats));
-  let cache=socialPowerCache.get(g.ai);
-  if(!cache){cache=new Map();socialPowerCache.set(g.ai,cache)}
-  if(cache.has(id))return cache.get(id);
-  const [,t,level]=g.people[id],team=squadOf(g,id);
+function powerSummary(powers){
+  powers.sort((a,b)=>b-a);
+  let best=0,total=0;
+  for(let i=0;i<powers.length;i++){
+    total+=powers[i];
+    if(i<5)best+=powers[i];
+  }
+  return {best,total};
+}
+function playerPower(g,id){
+  if(id===PLAYER_SEAT)return powerSummary(g.heroes.filter(h=>h.stars).map(h=>stats(h).power));
+  // A world tick can change only a few rivals. Reuse the others across
+  // ticks, but invalidate immediately on training, caps or a new save.
+  const p=g.people[id],[,t,level]=p,cap=worldLimits();
+  const step=cap.hero>cap.profile?g.ai.step:0;
+  const prev=socialPowerCache.get(p);
+  if(prev&&prev.level===level&&prev.t===t&&prev.key===g.ai.key&&
+      prev.seed===g.seed&&prev.step===step)return prev.result;
+  const team=squadOf(g,id);
   const count=Math.min(CAST.length,5+Math.floor((level-1)*[.78,.54,.33][t]));
-  let power=teamPower(team),owned=5;
+  const powers=team.map(u=>u.power);
+  let owned=powers.length;
   for(let j=0;owned<count;j++){
     const hero=(id*7+j*13)%CAST.length;
     if(team.some(u=>u.id===hero))continue;
     const training=Math.max(1,Math.floor(team[0].level*(.72-.47*owned/count)));
     const key=t+'-'+training+'-'+hero;
     if(!benchValues.has(key)){
-      const gear=rivalTraining(training,t,0,worldLimits());
+      const gear=rivalTraining(training,t,0,cap);
       benchValues.set(key,stats({...blankHero(hero),...gear,level:training}).power);
     }
-    power+=benchValues.get(key);
+    powers.push(benchValues.get(key));
     owned++;
   }
-  cache.set(id,power);return power;
+  const result=powerSummary(powers);
+  socialPowerCache.set(p,{level,t,key:g.ai.key,seed:g.seed,step,result});
+  return result;
 }
+const rosterPower=(g,id)=>playerPower(g,id).total;
+const bestTeamPower=(g,id)=>playerPower(g,id).best;
 function clanPower(g,c){
   return c.seats.reduce((p,id)=>p+(id===null?0:rosterPower(g,id)),0);
 }
 function clans(g){
   return g.social.clubs.map(c=>({id:c.id,score:clanPower(g,c),grinders:c.seats.filter(id=>id!=null&&id>=0&&!g.people[id][1]).length}))
     .sort((a,b)=>b.score-a.score||a.id-b.id);
+}
+// Break ties by stable ID. Slice only after ranking the whole world.
+function globalStandings(g,tab){
+  const guilds=tab===2,limit=guilds?50:100;
+  const mine=guilds?g.social.home:PLAYER_SEAT;
+  let order;
+  if(guilds)order=clans(g);
+  else{
+    const getScore=tab===1?rosterPower:bestTeamPower;
+    order=g.people.map(([id])=>({id,score:getScore(g,id)}));
+    order.push({id:PLAYER_SEAT,score:getScore(g,PLAYER_SEAT)});
+    order.sort((a,b)=>b.score-a.score||a.id-b.id);
+  }
+  const index=order.findIndex(row=>row.id===mine);
+  const top=order.slice(0,limit).map(({id,score},i)=>({id,score,rank:i+1,own:id===mine}));
+  const pinned=index>=limit?{...order[index],rank:index+1,own:true}:null;
+  return {top,pinned,count:order.length,limit};
 }
 function recruitClan(g,c,now,amount=20){
   const s=g.social;
@@ -809,4 +871,3 @@ function warScore(g){
   return !w?.grid?{enemy:w?.next??-1,ours:0,theirs:0}:
     {enemy:w.clans[1],ours:20-survivingSlots(w.grid[1]),theirs:20-survivingSlots(w.grid[0])};
 }
-

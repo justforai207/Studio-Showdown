@@ -1,6 +1,6 @@
 'use strict';
 // Increment VERSION when publishing changes to the static files.
-const VERSION='1.8.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
+const VERSION='1.9.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
 const FILES=[
   "./",
   "battle-ui.js",
@@ -25,6 +25,7 @@ const FILES=[
   "assets/barlow-condensed-license.txt",
   "assets/barlow-condensed.woff",
   "assets/city.webp",
+  "assets/leaderboard_monument.webp",
   "assets/heroes_0.webp",
   "assets/heroes_1.webp",
   "assets/heroes_2.webp",
@@ -80,4 +81,3 @@ self.addEventListener('message',e=>{
     }catch{e.ports[0].postMessage('offline')}
   })());
 });
-
