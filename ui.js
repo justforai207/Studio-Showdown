@@ -60,14 +60,15 @@ function back(){
 function render(keep=false){
   const y=keep?app.querySelector('.keep')?.scrollTop:V.scroll;
   app.className=V.page;
-  app.innerHTML=views[V.page]();
+  const html=views[V.page]();
+  app.innerHTML=V.page==='shop'&&V.tab===2?html.replaceAll(' medals',' tokens'):html;
   const scroll=app.querySelector('.keep');if(scroll&&y)scroll.scrollTop=y;
   if(V.page==='home'){
     const c=app.querySelector('.city');
     c.scrollLeft=cityScroll;c.onscroll=()=>cityScroll=c.scrollLeft;
   }
   if(V.page==='map'){markEliteNodes();centerStage()}
-  if(V.page==='arena'&&V.tab===0&&!y)app.querySelector('.mine')?.scrollIntoView({block:'center'});
+  if(V.page==='arena'&&V.tab===0&&!y&&!keep)app.querySelector('.mine')?.scrollIntoView({block:'center'});
   refreshClocks();
 }
 function update(msg){
@@ -83,6 +84,7 @@ function refreshClocks(){
   const el=document.querySelector('#stam');if(el)el.textContent=G.stamina+'/'+staminaCap(G);
   if(V.page==='home'&&app.classList.contains('home'))refreshPips();
   updateCampaignControls();
+  if(typeof refreshArenaClocks==='function')refreshArenaClocks(now);
   checkSettlements();
   const cache=document.querySelector('#cacheState');
   if(cache)cache.textContent=navigator.serviceWorker?.controller||document.body.dataset.offline==='ready'?'Offline ready':location.protocol==='file:'?'File preview · use Pages for offline install':document.body.dataset.offline==='failed'?'Cache unavailable':'Installing offline files…';
@@ -149,6 +151,15 @@ function uiSpray(parent,x,y,n=20,fall=false){
 function prize(label,q,art,tier=0,wallet=''){
   return {label,q,art,tier,wallet};
 }
+// Keep Arena currency visually separate from crafting badges.
+const arenaToken=`<svg class="item arenaToken" viewBox="0 0 64 64" role="img" aria-label="Arena Tokens">
+  <circle cx="32" cy="32" r="30" fill="#3662ad" stroke="#06365a" stroke-width="3"/>
+  <circle cx="32" cy="30" r="28" fill="#1fdfff" stroke="#b8faff" stroke-width="2"/>
+  <circle cx="32" cy="30" r="22" fill="#234095" stroke="#159dbf" stroke-width="2"/>
+  <path fill="#9ee9ff" stroke="#51afff" d="M17 19h30v14L32 47 17 33Z"/>
+  <path fill="#362d85" d="M20 22h24v10L32 43 20 32Z"/>
+  <path fill="#ffcd50" stroke="#fff294" stroke-width="1.5" d="m32 16 4.6 9.4L47 27l-7.5 7.3 1.8 10.4-9.3-5-9.3 5 1.8-10.4L17 27l10.4-1.6Z"/>
+  <path fill="#fff" d="m13 6 2 6 7 2-7 2-2 7-2-7-7-2 7-2Z"/></svg>`;
 const xpChip='<i class="xpChip">XP</i>';
 function readPrize(text){
   const match=text.match(/^([+−-]?[\d,]+)\s+(?:×\s*)?(.+)$/);
@@ -158,7 +169,7 @@ function readPrize(text){
     coins:['Coins',item(29),1,'coins'],diamonds:['Diamonds',item(30),4,'gems'],
     'profile XP':['Profile XP',xpChip,2,'xp'],'XP each':['XP per hero',icon('team'),1],
     'skill tokens':['Skill tokens',item(4),2],rating:['Rating',item(17),3],
-    medals:['Medals',item(11),4,'medals'],'war points':['War points',item(23),3],
+    medals:['Arena Tokens',arenaToken,4,'medals'],'war points':['War points',item(23),3],
     stamina:['Stamina',item(31),1]
   };
   if(known[label]){
@@ -183,11 +194,13 @@ function battlePrizes(title,body){
   const cards=Array.from(loot.children,el=>readPrize(el.textContent));
   if(!cards.some(c=>c.q>0))return false;
   const actions=Array.from(tmp.content.querySelectorAll('button[data-do]'),el=>el.outerHTML).join('');
-  showPrizes(title,cards,{before:preFight,summary:stats?.outerHTML||'',actions,quick:!stats});
+  const duel=V.m?.type==='arena'?V.m.result:null;
+  const kicker=duel?'Arena · #'+duel.before+' → #'+duel.after:'';
+  showPrizes(title,cards,{before:preFight,kicker,summary:stats?.outerHTML||'',actions,quick:!stats});
   preFight=null;return true;
 }
 function walletToken(key){
-  return key==='xp'?xpChip:item({coins:29,gems:30,medals:11}[key]);
+  return key==='xp'?xpChip:key==='medals'?arenaToken:item({coins:29,gems:30}[key]);
 }
 function walletBar(before,cards){
   const keys=['gems','coins','xp'];
@@ -221,7 +234,7 @@ function showPrizes(title,cards,opts={}){
     <div class="prizeHead"><small>${safe(eyebrow)}</small><h2>${title}</h2></div>
     ${opts.spot||''}${opts.summary||''}
     <div class="prizeCards ${compact?'compact':''}" style="--columns:${compact?Math.ceil(cards.length/2):cards.length}">${cards.map(prizeCard).join('')}</div>
-    <div class="prizeButtons">${pill('Claim','collect','green')}${opts.alt||''}</div></section>`;
+    <div class="prizeButtons">${pill(opts.season?'Continue':'Claim','collect','green')}${opts.alt||''}</div></section>`;
   if(opts.spot)uiSpray(stage,50,31,43,true);
   if(opts.stage)uiSpray(stage,50,48,26);
   if(!calmUI())stage.querySelector('.prizeButtons').animate([{opacity:0},{opacity:1}],{delay:Math.min(cards.length*68,560),duration:180,fill:'backwards'});
@@ -275,6 +288,11 @@ A.collect=action=>{
       r.stage.classList.add('banked');
       return;
     }
+    if(r.opts.season){
+      const queue=G.arena.receipts;
+      if(queue[0]?.season===r.opts.season)queue.splice(0,action==='allSeasons'?queue.length:1);
+      closePopup();save();render(true);return;
+    }
     closePopup();
     if(action==='hero')A.hero(r.opts.id);
     else if(action==='unlock'){A.hero(r.opts.id);A.star()}
@@ -299,7 +317,22 @@ function refreshPips(){
     });
   }
 }
-// Daily war settlements and weekly medals may arrive while the game is closed.
+// Payouts are already part of the saved season transition. The queue only
+// controls presentation, so resuming a fanfare can never grant it twice.
+function showArenaReceipt(r){
+  const {season,rank,division,focus,pay,next}=r;
+  const cards=[readPrize(pay.diamonds+' diamonds'),readPrize(pay.tokens+' medals'),readPrize(pay.coins+' coins')];
+  if(pay.shards)cards.push(readPrize(pay.shards+' '+CAST[focus].name+' shards'));
+  const outcome=arenaOutcome(division,rank),before=ARENA_DIVISIONS[division],after=ARENA_DIVISIONS[next];
+  const spot=`<div class="seasonRibbon ${arenaBand(rank)}">${arenaCrest(rank,division)}
+    <div><strong>${outcome}</strong><small>${before}${division===next?' · Division retained':' → '+after}</small></div></div>`;
+  const count=G.arena.receipts.length;
+  const alt=count>1?pill('Dismiss all ('+count+')','collect:allSeasons','dark'):'';
+  showPrizes('Season complete',cards,{season,spot,alt,kicker:'Arena · Season '+season+' · Final rank #'+rank});
+  fanfare.stage.classList.add('seasonClose');
+}
+
+// Daily war settlements may arrive while the game is closed.
 // Remember only the reset periods already presented. Never grant from this log.
 const receiptKey=SAVE_KEY+':reward-view';
 let lastReceipt,queuedReceipts=[];
@@ -316,14 +349,16 @@ function checkSettlements(){
           cards.push(readPrize((win?5000:2000)+' coins'),readPrize((win?30:10)+' diamonds'),readPrize('2 × '+CELLS[win?3:2]));
         }
       }
-      if(prev.week<G.week)cards.push(readPrize((50+20*G.tier)+' medals'));
     }
     lastReceipt={started:G.started,day:G.day,week:G.week,wars:G.wars};
     if(cards.length)queuedReceipts.push(cards);
     try{localStorage.setItem(receiptKey,JSON.stringify(lastReceipt))}catch{}
   }
-  if(queuedReceipts.length&&!modal.firstChild&&app.classList.contains('home')){
-    showPrizes('League rewards',queuedReceipts.shift(),{kicker:'Arena & Clan Wars'});
+  if(document.hidden||modal.firstChild||!app.classList.contains(V.page)||V.page==='squad')return;
+  if(G.arena?.receipts.length){
+    showArenaReceipt(G.arena.receipts[0]);
+  }else if(queuedReceipts.length&&app.classList.contains('home')){
+    showPrizes('War rewards',queuedReceipts.shift(),{kicker:'Clan Wars'});
   }
 }
 window.addEventListener('pagehide',checkSettlements);
@@ -502,11 +537,26 @@ function markEliteNodes(){
 }
 
 // The document listeners in the legacy map finish first. At the window
-// phase install the Campaign-only routes, retaining every other squad mode.
+// phase install the Campaign and Arena routes, retaining all other modes.
 function installCampaign(){
   const otherSquad=views.squad,otherFight=A.fight,otherAdvance=A.advance;
   views.intel=intelScreen;
-  views.squad=()=>V.m.type==='campaign'?campaignSquad():otherSquad();
+  const otherChoose=A.choose;
+  A.choose=(type,n,season)=>{
+    if(type!=='arena'&&type!=='defense')return otherChoose(type,n);
+    if(modal.firstChild||V.page!=='arena')return;
+    const m={type,n:+n,season:season==null?G.arena.season:+season};
+    const why=canPlay(G,m);
+    if(why){update(why);return}
+    go('squad',{m,squad:(type==='defense'?G.defense:G.party).slice()});
+  };
+  views.squad=()=>{
+    if(V.m.type==='campaign')return campaignSquad();
+    const html=otherSquad();
+    if(V.m.type==='defense')return html.replace('Arena Defense</span>','Changes lock defense for 12 hours</span>');
+    if(V.m.type==='arena')return html.replace('Arena · ','Rank #'+(G.arena.order.indexOf(V.m.n)+1)+' · ');
+    return html;
+  };
   A.stage=n=>enterIntel(+n);
   A.cpNext=enterSquad;
   A.scout=i=>scoutDetails(+i);
@@ -525,6 +575,19 @@ function installCampaign(){
   A.fight=()=>{
     if(V.page!=='squad'||!app.classList.contains('squad')||modal.firstChild)return;
     if(V.m.type==='campaign'&&!campaignSquadReady(G,V.squad))return;
+    if(V.m.type==='defense'){
+      const why=setArenaDefense(G,V.squad);
+      if(why)return toast(why);
+      save();back();toast('Defense locked for 12 hours');return;
+    }
+    if(V.m.type==='arena'){
+      if(!campaignSquadReady(G,V.squad))return toast('Choose five unlocked heroes');
+      if(!spendAttempt(G,V.m)){
+        const why=canPlay(G,V.m);
+        back();toast(why||'Choose a rival again');return;
+      }
+      G.party=V.squad.slice();G.played++;save();startBattle(V.m);return;
+    }
     otherFight();
   };
   A.advance=()=>{

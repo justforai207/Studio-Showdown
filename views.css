@@ -497,3 +497,84 @@
  .cpScout,.cpMastery .lit,.cpPoolItem,.cpFocus{animation:none}
 }
 
+/* Seasonal Arena */
+.arenaToken{aspect-ratio:1;vertical-align:middle}
+.prizeArt .arenaToken{width:100%}
+.arena header{gap:.86rem}
+.poolClock,.poolFocus,.poolLine,.seasonRibbon,.poolZones{display:flex;align-items:center;justify-content:center}
+.poolClock{gap:.42rem;padding:.42rem .94rem;border:1px solid #beaeff45;background:#100a29b8;border-radius:2rem;font-size:1.05rem}
+.poolClock b{color:var(--mint);font-variant-numeric:tabular-nums}
+.poolClock .ico{color:#c7acff}
+.arena .poolLayout{gap:.76rem}
+.poolSide{display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:.26rem;flex:none;width:13.25rem;text-align:center;padding:.68rem;border:1px solid #daafff66;border-radius:1rem;background:radial-gradient(ellipse at 50% 27%,#804cc8a8,transparent 54%),linear-gradient(174deg,#361d62dc,#170f35f5 82%);box-shadow:inset 0 .1rem #efd6ff34}
+.poolSide>*{flex:none}
+.poolSide>small{font-weight:600;letter-spacing:.17em;color:#e0d5ff;font-size:.85rem}
+.poolSide h2{font-size:1.31rem;color:#fff5ce;font-style:italic;white-space:nowrap}
+.poolFind{display:block}
+.poolCrest{position:relative;display:block;width:10rem;filter:drop-shadow(0 .22rem .22rem #200a3888)}
+.poolCrest svg{display:block;width:100%;height:auto}
+.poolCrest b{text-align:center;position:absolute;inset:47% 0 auto;translate:0 -30%;font:italic 700 1.36rem/1 Show,sans-serif;color:#fff4cf;letter-spacing:-.055em}
+.poolSide>strong{font-size:1.06rem;text-transform:uppercase;letter-spacing:.045em;color:var(--band)}
+.poolAttempts{width:100%;min-height:3.18rem;display:flex;flex-direction:column;align-items:center;justify-content:center;border-block:1px solid #e3d0ff38;padding:.28rem 0;gap:.1rem}
+.poolAttempts b{font-size:1.19rem}
+.poolAttempts small{font-size:.9rem}
+.poolSide>.pill{width:100%;padding:.15rem .45rem;font-size:1.02rem}
+.poolSide .setGuard:disabled{background:#241a42;color:#e5d4ff;border-color:#866dac;opacity:1;filter:none;text-transform:none;font-size:.99rem}
+.poolLayout .tabs button{padding:.61rem .2rem}
+.poolLayout .scroll.keep{flex:1;padding:.42rem}
+.poolRow{border-left:.27rem solid var(--band);gap:.45rem;padding:.27rem .64rem;height:5.54rem;background:linear-gradient(105deg,#2210488c,#4a386d9e);content-visibility:auto}
+.poolRow.mine{border-color:var(--gold);background:linear-gradient(105deg,#714781,#5c4786 55%,#3d2b5b)}
+.poolRow .rank{min-width:clamp(3rem,calc(10vw - 1.7rem),5.8rem);font-size:1.21rem;color:var(--band)}
+.poolRow.mine .rank{color:var(--gold)}
+.poolRow .rivalName{white-space:nowrap;font-weight:600;font-size:1.05rem;gap:.47rem;line-height:1.12;overflow:hidden;text-overflow:ellipsis}
+.poolRow .rivalName small{font-size:.88rem}
+.poolRow .row5{gap:clamp(.34rem,calc(4vw - 1.4rem),1.14rem)}
+.poolRow .face{width:min(3.42rem,5.95vw);border-radius:.44rem}
+.poolRow .center{flex:none}
+.poolRow .pill{width:clamp(6rem,13vw,8.5rem);padding:.32rem .1rem;font-weight:bold;font-size:1.05rem}
+.poolRow .center small{font-size:.92rem;color:#f8edff}
+.poolLine{gap:.6rem;letter-spacing:.05em;color:var(--band);margin:0 0 .45rem;text-transform:uppercase;font-size:.92rem;font-weight:700}
+.poolLine:before,.poolLine:after{content:"";height:1px;background:currentColor;flex:1;opacity:.75}
+.poolLog.row{padding:.71rem 1rem;gap:1rem}
+.poolLog>b:first-child{min-width:4.25rem;font-size:1.24rem}
+.poolLog>b:last-child{font:italic 1.13rem Show,sans-serif}
+.poolLog small{font-weight:400;margin-top:.22rem}
+.poolLayout .lost{color:#ffa8c8}
+:is(.poolLayout,.arenaRules,.seasonClose) .up{--band:#69ffd8}
+:is(.poolLayout,.arenaRules,.seasonClose) .hold{--band:#d5c2ff}
+:is(.poolLayout,.arenaRules,.seasonClose) .down{--band:#ff9abd}
+.dialog:has(.arenaRules){width:min(42rem,92vw)}
+.dialogbody:has(.arenaRules){padding:.38rem 1.1rem .8rem}
+.arenaRules h3{font-size:1.28rem}
+.arenaRules table{width:100%;margin:.3rem 0;border-collapse:collapse;background:#180f35a1;text-align:center;font-size:1.03rem;font-variant-numeric:tabular-nums}
+.arenaRules :is(td,th){height:1.56rem;padding:.1rem .25rem}
+.arenaRules thead{font-size:.96rem;color:#ecdaff;background:#150a28a1}
+.arenaRules tr.myPrize{background:#ffe26824;box-shadow:inset 0 0 0 1px var(--gold)}
+.arenaRules tbody th{color:var(--band)}
+.arenaRules tbody tr:nth-child(3){border-bottom:2px solid #69ffd88a}
+.arenaRules tbody tr:last-child{border-top:2px solid #ff9abd99}
+.poolZones{gap:1.55rem;font-size:1.04rem;padding:.15rem 0}
+.poolZones b{color:var(--band,#e7deff)}
+.poolFocus{gap:.5rem;color:#fff0b5;margin:.25rem 0}
+.poolFocus .portrait{width:2.15rem;border-radius:.44rem;border:.1rem solid #eabbff}
+.seasonRibbon{width:min(36rem,92%);gap:.88rem;background:linear-gradient(90deg,transparent,#1e1644ba 23%,#3a1e58d9 68%,transparent);animation:seasonRise .52s .12s cubic-bezier(.25,1.5,.5,1) backwards}
+.seasonRibbon .poolCrest{width:8.6rem}
+.seasonRibbon .poolCrest b{font-size:1.21rem}
+.seasonRibbon strong{font:italic 700 1.38rem/1.2 Show,sans-serif;text-transform:uppercase;color:var(--band)}
+.seasonRibbon small{font-size:1.06rem;color:white}
+.seasonClose .prizeCard{height:8.4rem;animation-delay:calc(.25s + var(--lag))}
+.seasonClose .prizeArt{width:3.55rem;height:3.55rem}
+@keyframes seasonRise{from{opacity:0;transform:translateY(1rem) scale(.66)}}
+@media(max-aspect-ratio:19/10){
+  .arena header{gap:.66rem}
+  .poolSide{width:12.15rem}
+  .poolSide h2{font-size:1.14rem}
+  .poolRow{padding:.36rem;gap:.28rem}
+  .poolRow .rank{min-width:2.5rem;font-size:1.05rem}
+  .poolRow .rivalName{font-size:.96rem;gap:.32rem}
+  .poolRow .face{width:6.35vw}
+  .poolRow .pill{min-width:5.9rem;width:5.9rem}
+  .poolClock{padding:.38rem .65rem}
+}
+@media(prefers-reduced-motion:reduce){.seasonRibbon{animation:none}}
+

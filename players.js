@@ -220,39 +220,178 @@ function squadOf(g,id,atPace=null){
   });
 }
 
+const ARENA_SEASON_DAYS = 2;
+const ARENA_MS=ARENA_SEASON_DAYS*86400000, DEFENSE_MS=12*3600000;
+const ARENA_DIVISIONS=[
+  'Bronze III','Bronze II','Bronze I','Silver III','Silver II','Silver I',
+  'Gold III','Gold II','Gold I','Challenger III','Challenger II','Challenger I',
+  'Apex III','Apex II','Apex I'
+];
+const POOL_SIZE=50, ARENA_ATTACKS=5, PLAYER_SEAT=-1;
+// 3,000 assignments, with narrower divisions at the top. The 450 highest
+// seeds cover Challenger and Apex. Everyone in the active pool has one ID.
+const DIVISION_SIZES=[420,400,380,330,300,270,180,150,120,80,78,76,74,72,70];
+const poolRank=a=>a.order.indexOf(PLAYER_SEAT)+1;
+const divisionAfter=(d,rank)=>Math.max(0,Math.min(14,d+(rank<=15?1:rank>=36?-1:0)));
+const arenaOutcome=(d,rank)=>divisionAfter(d,rank)>d?'Promoted':divisionAfter(d,rank)<d?'Demoted':'Stayed';
+const arenaBand=rank=>rank<=15?'up':rank>=36?'down':'hold';
+const poolCadence=d=>(45-2*d)*60000;
+const inProgress=new WeakMap();
+
+// Estimate combat readiness from level, promotions, stars and activity.
+// A short look ahead separates the three play styles even on a fresh world.
+// Materialize full five-hero squads only for the active pool and battles.
+function seedDivisions(g,a,at){
+  const cap=worldLimits(),age=Math.max(0,(at-g.started)/60000);
+  const pace=rivalPace(Math.max(age,180),g.ai.activity);
+  const previous=new Map();
+  a.order.forEach((id,i)=>{
+    if(id!==PLAYER_SEAT)previous.set(id,divisionAfter(a.division,i+1));
+  });
+  const slots=DIVISION_SIZES.slice(),divisions=Array(AI_COUNT);
+  const seeds=[];
+  for(const [id,t] of g.people){
+    // Pool members earn their next division by placement.
+    if(previous.has(id)){
+      const d=previous.get(id);
+      divisions[id]=d;slots[d]--;continue;
+    }
+    const level=Math.min(cap.hero,projectedLevel(g,id,t,pace));
+    const gear=rivalTraining(level,t,0,cap,g.ai);
+    const speed=rivalRoll(g.seed,id,113),form=rivalRoll(g.seed,id,937);
+    const score=level+gear.rank*4+gear.stars*2+(2-t)*8+speed*7+form*3;
+    seeds.push({id,score});
+  }
+  seeds.sort((x,y)=>x.score-y.score||x.id-y.id);
+  let pos=0;
+  slots.forEach((count,d)=>{for(let j=0;j<count;j++)divisions[seeds[pos++].id]=d});
+  return divisions;
+}
+function newPool(g,a,division,at){
+  const divisions=seedDivisions(g,a,at);
+  const recent=new Set(a.order),fresh=[],returning=[];
+  divisions.forEach((d,id)=>{if(d===division)(recent.has(id)?returning:fresh).push(id)});
+  const season=a.season+1,random=rng(g.seed^Math.imul(season,0x57d13b41));
+  const order=shuffleRivals(fresh,random).concat(shuffleRivals(returning,random)).slice(0,POOL_SIZE-1);
+  shuffleRivals(order,random);
+  order.splice(24,0,PLAYER_SEAT);
+  Object.assign(a,{season,division,divisions,order,start:at,end:at+ARENA_MS,step:0,
+    focus:(g.seed+season-1)%CAST.length,match:null});
+  // V1's validator and activity badge bands still expect a compact tier.
+  g.tier=Math.floor(division/3);
+}
+function validPool(a){
+  const division=d=>Number.isInteger(d)&&d>=0&&d<15;
+  return a?.version===2&&division(a.division)&&Number.isSafeInteger(a.start)&&a.start>=0&&
+    a.end===a.start+ARENA_MS&&Number.isSafeInteger(a.step)&&a.step>=0&&
+    Number.isSafeInteger(a.season)&&a.season>0&&Number.isSafeInteger(a.lockUntil)&&
+    Array.isArray(a.divisions)&&a.divisions.length===AI_COUNT&&a.divisions.every(division)&&
+    Array.isArray(a.order)&&a.order.length===POOL_SIZE&&new Set(a.order).size===POOL_SIZE&&
+    a.order.includes(PLAYER_SEAT)&&a.order.every(id=>id===PLAYER_SEAT||Number.isInteger(id)&&a.divisions[id]===a.division)&&
+    Number.isInteger(a.focus)&&!!CAST[a.focus]&&Array.isArray(a.history)&&Array.isArray(a.receipts)&&!!a.earnings;
+}
+const checkedPools=new WeakSet();
+function arenaState(g,now=Date.now()){
+  let a=g.arena;
+  if(a&&checkedPools.has(a))return a;
+  if(!validPool(a)){
+    const division=[0,3,6,9,12,14][g.tier]??0;
+    a=g.arena={version:2,order:[],season:0,history:[],receipts:[],lockUntil:0,earnings:{}};
+    newPool(g,a,division,now);
+  }
+  checkedPools.add(a);
+  return a;
+}
+// Insert the attacker at the defeated seat. One splice pair shifts the
+// intervening players exactly one place, preserving their relative order.
+function takeSeat(order,attacker,defender){
+  const from=order.indexOf(attacker),to=order.indexOf(defender);
+  if(to<0||from<=to)return false;
+  order.splice(from,1);order.splice(to,0,attacker);
+  return true;
+}
+function logDuel(a,id,kind,win,before,time){
+  const event={id,kind,win,before,after:poolRank(a),time,season:a.season,division:a.division};
+  a.history.unshift(event);
+  a.history.length=Math.min(50,a.history.length);
+  return event;
+}
+function resolveAttack(g,win,time){
+  const a=g.arena,m=a.match;
+  if(!m)return null;
+  const before=poolRank(a);
+  if(win)takeSeat(a.order,PLAYER_SEAT,m.id);
+  a.match=null;inProgress.delete(g);
+  return logDuel(a,m.id,'Attack',win,before,time);
+}
+function poolEvent(g,a,index,time){
+  const random=rng((g.seed^Math.imul(index,0x6e2b1)^Math.imul(a.season,0x43cab))>>>0);
+  const line=a.order,me=line.indexOf(PLAYER_SEAT);
+  // Each eighth event includes a challenge to the saved defense. Higher
+  // divisions play more often. Solo #50 cannot be challenged from below.
+  if(index%8===0&&me<49){
+    const id=line[me+1+Math.floor(random()*Math.min(9,49-me))];
+    const pace=rivalPace(Math.max(0,(time-g.started)/60000),g.ai.activity);
+    const strength=teamPower(squadOf(g,id,pace));
+    const defense=teamPower(g.defense.map(k=>stats(g.heroes[k])));
+    const held=defense*(.85+random()*.35)>=strength;
+    if(!held)takeSeat(line,id,PLAYER_SEAT);
+    logDuel(a,id,'Defense',held,me+1,time);
+  }
+  // AI fights stay on one side of the human seat. Only a direct challenge
+  // can cost the human a position. Seed by event for offline/online parity.
+  const seat=line.indexOf(PLAYER_SEAT);
+  const first=seat<2?seat+1:seat>47?0:random()<seat/49?0:seat+1;
+  const last=first===0?seat-1:49;
+  const from=first+1+Math.floor(random()*(last-first));
+  const to=from-1-Math.floor(random()*Math.min(from-first,7));
+  const strength=id=>{
+    const t=g.people[id][1];
+    return (2-t)*.10+rivalRoll(g.seed,id,113)*.2+rivalRoll(g.seed,id,937)*.1;
+  };
+  if(random()<.48+strength(line[from])-strength(line[to]))takeSeat(line,line[from],line[to]);
+}
+function advanceArena(g,now=Date.now()){
+  const a=arenaState(g,now);
+  // Freeze the two challenged seats through combat, even across expiry.
+  // An interrupted app restart counts as a loss, never a free retry.
+  if(a.match){
+    if(inProgress.get(g)===a.match)return a;
+    resolveAttack(g,false,a.match.time);
+  }
+  for(;;){
+    const interval=poolCadence(a.division);
+    const due=Math.floor((Math.min(now,a.end-1)-a.start)/interval);
+    while(a.step<due){
+      a.step++;
+      poolEvent(g,a,a.step,a.start+a.step*interval);
+    }
+    if(now<a.end)return a;
+    const next=divisionAfter(a.division,poolRank(a));
+    payArenaPool(g,a);
+    newPool(g,a,next,a.end);
+  }
+}
 function simulate(g,now=Date.now()){
   syncRivals(g,now);
-  // Keep the existing defense cursor independent of the faster AI clock.
-  const tick=Math.max(0,Math.floor((now-g.started)/900000));
-  if(tick<=g.tick)return;
-  const first=Math.max(Math.floor(g.tick/16)+1,Math.floor(tick/16)-11);
-  const last=Math.floor(tick/16);
-  if(first<=last){
-    const defence=teamPower(g.defense.map(i=>stats(g.heroes[i])));
-    for(let i=first;i<=last;i++){
-      const rnd=rng(g.seed+Math.imul(i,7919)),id=Math.floor(rnd()*AI_COUNT);
-      const opponent=squadOf(g,id,rivalPace(i*240,g.ai.activity));
-      const win=defence*(.85+rnd()*.35)>=teamPower(opponent);
-      const delta=win?9:-7;
-      g.rating=Math.max(400,g.rating+delta);
-      g.logs.unshift({id,win,delta,time:g.started+i*14400000});
-    }
-    g.logs=g.logs.slice(0,15);
-  }
-  g.tick=tick;
+  g.tick=Math.max(g.tick,Math.floor((now-g.started)/900000));
+  // game.js calls simulate before its V1 weekly Arena branch. Consume the
+  // weekly quest reset here so only 48-hour seasons pay/promote in Arena.
+  const week=weekOf(Math.floor(now/86400000));
+  if(g.week<week){g.week=week;g.weekly={}}
+  advanceArena(g,now);
 }
 function ladder(g){
-  const list=g.people.concat([[-1,1,g.level,g.rating]]).sort((a,b)=>b[3]-a[3]||a[0]-b[0]);
-  const at=list.findIndex(p=>p[0]===-1);
-  const slice=(start,end)=>list.slice(start,end).map(([id,t,level,points],i)=>({id,t,level,points,rank:start+i+1}));
-  return {rank:at+1,top:slice(0,50),near:slice(Math.max(0,at-6),at+7)};
+  const a=g.arena,rank=poolRank(a);
+  const top=a.order.map((id,i)=>{
+    const [,t,level,points]=id===PLAYER_SEAT?[id,1,g.level,g.rating]:g.people[id];
+    return {id,t,level,points,rank:i+1};
+  });
+  return {rank,top,near:top.slice(Math.max(0,rank-7),rank+6)};
 }
-// Rank bands describe AI standings. The human keeps weekly promotions.
-function rivalLeague(rank){
-  return rank<=50?'Challenger':rank<=125?'Legend':rank<=225?'Diamond':
-    rank<=350?'Platinum':rank<=500?'Gold':rank<=1800?'Silver':'Bronze';
-}
-const leagues=['Bronze','Silver','Gold','Platinum','Diamond','Legend'];
+// Legacy display compatibility. The full division is stored in g.arena.
+const leagues=['Bronze','Silver','Gold','Challenger','Apex'];
+
 function clans(g){
   const scores=Array(CLAN_COUNT).fill(0),grinders=Array(CLAN_COUNT).fill(0);
   for(const p of g.people){

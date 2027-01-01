@@ -165,3 +165,93 @@ function donate(g){
   g.donated=true;g.coins-=500;g.tokens+=8;g.messages.unshift('You donated 500 coins · +8 tokens');return true;
 }
 
+// All payouts use integer hundredths so a half-unit always rounds up.
+// Rows: last eligible seat, diamonds, Arena Tokens, coins, focused shards.
+const ARENA_BASE=[
+  [1,120,600,15000,8], [5,90,450,11000,6], [15,65,320,8000,4],
+  [25,45,220,5500,2], [35,30,150,3800,1], [50,20,100,2500,0]
+];
+const ARENA_MULTIPLIERS=[100,125,150,175,200,230,260,290,320,350,380,410,440,470,500];
+const ARENA_REFRESH_PRICE=10;
+function arenaPayout(division,rank){
+  if(!Number.isInteger(division)||!ARENA_MULTIPLIERS[division]||!Number.isInteger(rank)||rank<1||rank>50)
+    throw RangeError('Invalid Arena placement');
+  const scaled=n=>Math.floor((n*ARENA_MULTIPLIERS[division]+50)/100);
+  const [,diamonds,tokens,coins,shards]=ARENA_BASE.find(row=>rank<=row[0]);
+  return {diamonds:scaled(diamonds),tokens:scaled(tokens),coins:scaled(coins),shards:scaled(shards)};
+}
+function payArenaPool(g,a){
+  if(a.paid>=a.season)return;
+  const {season,division,focus}=a;
+  a.order.forEach((id,i)=>{
+    const rank=i+1,pay=arenaPayout(division,rank);
+    if(id===PLAYER_SEAT){
+      // Use the existing Arena wallet so old balances remain spendable.
+      g.gems+=pay.diamonds;g.medals+=pay.tokens;g.coins+=pay.coins;
+      g.heroes[focus].shards+=pay.shards;
+      a.receipts.push({season,rank,division,focus,pay,next:divisionAfter(division,rank)});
+    }else{
+      // Compact AI wallets for the 49 other finishers, kept outside V1 tuples.
+      const purse=a.earnings[id]??=[0,0,0,{}];
+      purse[0]+=pay.diamonds;purse[1]+=pay.tokens;purse[2]+=pay.coins;
+      if(pay.shards)purse[3][focus]=(purse[3][focus]||0)+pay.shards;
+    }
+  });
+  a.paid=season;
+}
+function arenaRefresh(g,day){
+  if(g.day!==day||g.daily.arenaRefill||g.fights!==ARENA_ATTACKS||
+    g.gems<ARENA_REFRESH_PRICE||g.arena.match)return false;
+  g.gems-=ARENA_REFRESH_PRICE;
+  g.fights=0;g.daily.arenaRefill=1;
+  return true;
+}
+function setArenaDefense(g,ids,now=Date.now()){
+  if(!campaignSquadReady(g,ids))return 'Choose five unlocked heroes';
+  const a=advanceArena(g,now);
+  if(a.lockUntil>now)return 'Defense is locked';
+  if(ids.every((id,i)=>g.defense[i]===id))return 'Defense unchanged';
+  g.defense=ids.slice();
+  a.lockUntil=now+DEFENSE_MS;
+  return '';
+}
+
+// Keep the existing battle entry and payout APIs. All other modes pass
+// through unchanged. Only a deployed Arena match may alter pool placement.
+const originalPlayable=canPlay,originalSpend=spendAttempt,originalReward=reward;
+canPlay=function(g,m){
+  if(m.type!=='arena'&&m.type!=='defense')return originalPlayable(g,m);
+  const now=Date.now();
+  if(g.day<Math.floor(now/86400000))tick(g,now);
+  const a=advanceArena(g,now);
+  if(m.type==='defense')return a.lockUntil>now?'Defense is locked':'';
+  if(a.match)return 'An Arena battle is underway';
+  if(m.season!=null&&m.season!==a.season)return 'Season ended · Choose a new rival';
+  if(m.n===PLAYER_SEAT||!a.order.includes(m.n))return 'Rival outside your pool';
+  return originalPlayable(g,m);
+};
+spendAttempt=function(g,m){
+  if(m.type!=='arena')return originalSpend(g,m);
+  if(canPlay(g,m))return false;
+  const a=g.arena;
+  m.season=a.season;
+  m.ticket=(a.sequence||0)+1;
+  a.sequence=m.ticket;
+  a.match={id:m.n,time:Date.now(),ticket:m.ticket};
+  inProgress.set(g,a.match);
+  g.fights++;
+  return true;
+};
+reward=function(g,m,party,stars){
+  if(m.type!=='arena')return originalReward(g,m,party,stars);
+  const a=g.arena;
+  if(!a?.match||a.match.id!==m.n||a.match.ticket!==m.ticket||m.season!==a.season)return [];
+  // Retain all per-fight token, XP, badge and quest rewards. Discard the
+  // legacy rating entry and keep the saved Clan score independent of seats.
+  const rating=g.rating;
+  const out=originalReward(g,m,party,stars);
+  g.rating=rating;
+  m.result=resolveAttack(g,stars>0,Date.now());
+  return out.filter(label=>!label.endsWith(' rating'));
+};
+
