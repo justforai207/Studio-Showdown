@@ -1,6 +1,6 @@
 'use strict';
 // Increment VERSION when publishing changes to the static files.
-const VERSION='1.9.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
+const VERSION='1.10.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
 const FILES=[
   "./",
   "battle-ui.js",
@@ -47,6 +47,8 @@ const FILES=[
   "assets/sets.webp",
   "assets/sprites_enemies.webp",
   "assets/badges_sheet.webp",
+  "assets/skills_sheet_1.webp",
+  "assets/skills_sheet_2.webp",
   "assets/sprites_items.webp"
 ];
 self.addEventListener('install',e=>e.waitUntil((async()=>{

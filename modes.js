@@ -126,14 +126,20 @@ function titleFor(m){
   return {campaign:(m.elite?'Elite ':'Stage ')+nodeName(n)+' · '+CHAPTERS[chapterOf(n)],tower:'Studio Tower · Floor '+(n+1),
     raid:'Boss Raid · '+FOES[n],docks:DOCKS[n],arena:'Arena · '+rivalName(n),war:'Clan War · '+rivalName(n),defense:'Arena Defense'}[m.type];
 }
+const FOE_ROLES=['Specialist','DPS','Tank','Tank','DPS','Specialist','Tank','DPS','Specialist','Support','Tank','Tank','Specialist','DPS','Specialist'];
+const FOE_JOBS=['Hex mage','Sniper','Brute','Enforcer','Assassin','Hex mage','Enforcer','Sniper','Trapper','Medic','Fire boss','Siege boss','Tide boss','Hunt boss','Curse boss'];
 function enemy(id,d,boss=false){
-  const elite=id>=5, k=1+d*.034+d*d*.000075;
-  const role=['Specialist','DPS','Tank','DPS','DPS','Specialist','Tank','DPS','Specialist','Tank'][id]||'Tank';
-  const move=['slow','burn','mend','rend','evade','silence','taunt','burn','slow','cover','burn','taunt','slow','ramp','weaken'][id];
-  return {id:100+id,foe:id,name:FOES[id],role,boss,rank:elite||d>=19?1:0,
-    hp:Math.round((boss?133:elite?47:34)*k*(1+d*.032)),atk:Math.round((boss?11:elite?6.8:5.2)*k*(1+d*.010)),
+  const elite=id>=5,k=1+d*.034+d*d*.000075,kit=SKILL_BOOK.enemies[id];
+  // Allow setup time after the tutorial. Ramp up as the player unlocks
+  // Green and Blue, then taper the bonus as the original curve steepens.
+  const tempo=Math.min(1,d/22,75/d);
+  return {id:100+id,foe:id,name:FOES[id],role:FOE_ROLES[id],job:FOE_JOBS[id],boss,rank:boss||elite||d>=19?1:0,
+    hp:Math.round((boss?145:elite?47:34)*k*(1+d*.032)*(1+tempo*.52)),
+    atk:Math.round((boss?11:elite?6.8:5.2)*k*(1+d*.010)*(1+tempo*.25)),
     def:Math.round((boss?9:4)+d*.19),spd:78+(id*7%22)+Math.min(12,d*.11),
-    effects:['basic',move,['quake','nova','drain','freeze','plague'][id%5]],moves:['Strike',move,'Overdrive']};
+    kit,effects:kit.moves.map(s=>s.cue),moves:kit.moves.map(s=>s.name),
+    opening:boss?48:Math.round(tempo*(elite?26:12)),
+    firstCast:boss?1.15:[1.55,1.85,1.65,1.3,2,1.75,1.35,1.45,1.7,2.1][id]||2.2};
 }
 // The preview and battle share the exact same lineup. Difficulty determines
 // the displayed level and stars. Rank zero still gates the second skill.
@@ -149,37 +155,74 @@ function campaignIntel(g,m){
   const waves=wavesFor(g,m),foes=arrange(waves[waves.length-1]);
   return {foes,power:teamPower(foes),loot:campaignLoot(g,m.n,m.elite)};
 }
+// Each five has a setup, a payoff and a point of attack. Reserve the last
+// seats for guest stars. Variants keep the team's main pairing together.
+const FORMATIONS=[
+  [3,1,4,0,2], // Guard breaks armor for the camera, bat cleans up
+  [2,7,1,8,4], // Venom pair plus ranged marks
+  [5,4,3,7,0], // Curse and pounce
+  [6,9,1,3,7], // Protected medic and artillery
+  [8,2,0,7,1], // Slow, trap, then freeze
+  [0,5,6,1,9], // Reality shred and energy denial
+  [7,1,3,4,9], // Rear marks and double sniper
+  [3,6,2,0,4]  // Armored wall
+];
+const CHAPTER_TACTICS=[
+  [0,0,1,2,0,7],[5,0,3,6,4,2],[1,4,6,1,5,3],[6,3,7,2,0,5],
+  [2,5,4,2,3,1],[4,6,3,5,1,7],[3,2,6,7,4,5]
+];
+// Boss teams explicitly reinforce burn, armor break, magic vulnerability,
+// marked prey or curses. Raids use all four allies, including a medic.
+const ESCORTS=[[1,3,0,9],[3,7,1,9],[0,8,2,9],[7,4,6,9],[5,4,3,9]];
+function bossPack(id,d){
+  return [enemy(id,d,true),...ESCORTS[id-10].map(i=>enemy(i,d))];
+}
+function guestFighter(id,d){
+  const c=CAST[id];
+  // Keep PvE scaling, but replace the entire enemy loadout and atlas ID.
+  return {...enemy(5+id%5,d),id,name:c.name,role:c.role,job:'Guest',kit:c.kit,
+    moves:c.moves,effects:c.effects,foe:null};
+}
 function stageWaves(n,elite=false,scout=true){
-  const ch=chapterOf(n),d=(n+1)*(elite?1.19:1)+(elite?6:0);
-  const boss=BOSS_IDS[ch];
+  const ch=chapterOf(n),difficulty=(n+1)*(elite?1.19:1)+(elite?6:0);
   return Array.from({length:3},(_,wave)=>{
-    const pack=Array.from({length:5},(_,i)=>enemy((ch*2+i+n+wave)%5,d));
-    // Each chapter fields a different mix of recurring minions and studio fighters.
-    if(n>0)pack[3]=enemy((ch+wave)%5,d);
-    function guest(index,id){
-      const c=CAST[id];
-      pack[index]={...enemy(5+(id%5),d),id,name:c.name,effects:c.effects,moves:c.moves,role:c.role,foe:null};
+    const d=difficulty*[.9,.96,1][wave];
+    const plan=CHAPTER_TACTICS[ch][(n+wave+(elite?2:0))%6];
+    const boss=n===104?[10,13,14][wave]:wave===2&&chapterBoss(n)?BOSS_IDS[ch]:null;
+    const pack=boss!=null?bossPack(boss,d):FORMATIONS[plan].map(id=>enemy(id,d));
+    if(boss==null&&wave===2&&n%5===4){
+      const captain=5+ch%5,seat=pack.findIndex(u=>u.foe===captain);
+      pack[seat<0||seat>2?2:seat]=enemy(captain,d,true);
+      // Do not field a duplicate of the mini-boss in a guest slot.
+      if(seat>2)pack[seat]=enemy([0,1,2,3,4].find(id=>!pack.some(u=>u.foe===id)),d);
     }
-    if(wave===2||elite||ch>1)pack[0]=enemy(5+(n+wave)%5,d);
-    if(wave===2&&n%5===4)pack[1]=enemy(n%15===14?boss:5+ch%5,d,true);
-    if(ch<5&&n>0&&(elite||wave===2))guest(4,ch*10+(n+wave)%10);
+    if(ch<5&&n>0&&(elite||wave===2))pack[4]=guestFighter(ch*10+(n+wave)%10,d);
     if(ch>=5){
-      guest(4,50+(n+wave)%10);
-      guest(2,(n+wave*21)%50);
+      pack[4]=guestFighter(50+(n+wave)%10,d);
+      pack[3]=guestFighter((n+wave*21)%50,d);
     }
-    if(n===104)pack[1]=enemy([10,13,14][wave],d,true);
+    if(elite)for(const unit of pack)unit.rank=Math.max(1,unit.rank);
     return scout?pack.map(u=>scoutEnemy(u,d,ch,elite)):pack;
   });
 }
 function wavesFor(g,m){
   const n=m.n;
   if(m.type==='arena'||m.type==='war')return [squadOf(g,n)];
-  if(m.type==='tower')return stageWaves(Math.min(104,Math.floor(n*1.76)),n>=50,false);
-  if(m.type==='raid'){
-    const boss=enemy(n,g.level*1.24,true);boss.hp*=3;
-    return [[boss,...Array.from({length:4},(_,i)=>enemy((n+i)%5,g.level))]];
+  if(m.type==='tower'){
+    const stage=n===59?104:Math.min(104,Math.floor(n*1.76));
+    const waves=stageWaves(stage,n>=50,false);
+    if(n%10===9&&n!==59)waves[2]=bossPack(10+Math.floor(n/10)%5,stage+1);
+    return waves;
   }
-  if(m.type==='docks')return [stageWaves(Math.min(g.level,80),false,false)[n]];
+  if(m.type==='raid'){
+    const pack=bossPack(n,g.level*1.24);pack[0].hp*=3;
+    return [pack];
+  }
+  if(m.type==='docks'){
+    // Cargo, bullion and scripts favor disruption, fortification and ranged damage.
+    const routes=[[4,1,2,5],[7,3,7,3],[0,6,5,6]];
+    return [FORMATIONS[routes[n][dockBand(g.level)]].map(id=>enemy(id,Math.min(80,g.level)+1))];
+  }
   return stageWaves(n,m.elite);
 }
 function canPlay(g,m){
@@ -260,4 +303,3 @@ function reward(g,m,party,stars){
   if(m.type==='campaign'&&!m.elite)return [...out,coins+' coins',qty+' × '+CELLS[cell]];
   return [...out,coins+' coins',xp+' profile XP',hxp+' XP each',qty+' × '+CELLS[cell],tokens+' skill tokens'];
 }
-
