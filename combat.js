@@ -76,12 +76,12 @@ class Battle{
     if(v.hp<=0)return;
     const gain=Math.min(v.max-v.hp,Math.round(n*(1+(u.healPct||0))));
     v.hp+=gain;u.healed+=gain;
-    if(gain)this.send('float',v,'+'+gain,'heal');
+    if(gain)this.send('float',v,'+'+gain,'heal',u);
   }
   hit(u,v,n,dot=false,ult=false){
     if(!v||v.hp<=0)return 0;
     if(has(v,'immune')||(!dot&&!ult&&this.rand()<.036)){
-      this.send('float',v,'MISS','miss');return 0;
+      this.send('float',v,'MISS','miss',u,dot);return 0;
     }
     const crit=!dot&&this.rand()<(u.role==='DPS'?.16:.08);
     const def=v.def*(1+mod(v,'def'));
@@ -90,7 +90,8 @@ class Battle{
     v.shield-=blocked;
     const lost=Math.min(v.hp,damage-blocked);v.hp-=lost;
     u.dealt+=lost;charge(u,dot?1:5);charge(v,v.role==='Tank'?9:5);
-    this.send('float',v,lost?(crit?'✦ ':'')+'−'+lost:'BLOCK',lost?(crit?'crit':'hurt'):'guard');
+    this.send('float',v,lost?(crit?'✦ ':'')+'−'+lost:'BLOCK',lost?(crit?'crit':'hurt'):'guard',u,dot);
+    if(!v.hp)this.send('ko',v,u,ult,null,dot);
     return lost;
   }
   use(u,slot){
@@ -101,9 +102,20 @@ class Battle{
     const boost=1+.017*((u.skills?.[slot]||1)-1);
     const power=(baseMult,defMult=0)=>((baseMult??0)*u.atk*(1+mod(u,'atk'))+u.def*(1+mod(u,'def'))*defMult)*boost;
     const strike=(v,m=1,d=0)=>this.hit(u,v,power(m,d),false,ult);
-    const apply=(t,key,val,sec,opts)=>effect(t,key,u.key,val,t.boss&&['stun','silence'].includes(key)?sec*.35:sec,opts);
-    const shield=(v,n)=>{v.shield=Math.min(v.max*.65,Math.round(v.shield+n));this.send('float',v,'SHIELD','guard')};
-    this.send('act',u,target,slot);
+    const apply=(t,key,val,sec,opts)=>{
+      effect(t,key,u.key,val,t.boss&&['stun','silence'].includes(key)?sec*.35:sec,opts);
+      if(t.hp)this.send('status',t,key,val,kind);
+    };
+    const shield=(v,n)=>{v.shield=Math.min(v.max*.65,Math.round(v.shield+n));this.send('float',v,'SHIELD','guard',u)};
+    // Identify the actual recipient before starting the wind-up. Presentation
+    // callbacks never select a target, advance a timer or consume a random roll.
+    let aim=target;
+    if(kind==='hunt')aim=weakest(en);
+    if(kind==='silence')aim=en.slice().sort((a,b)=>b.atk-a.atk)[0];
+    if(kind==='cover'||kind==='heal')aim=weak;
+    if(kind==='revive')aim=this.all.find(v=>v.side===u.side&&!v.hp)||weak;
+    if(['taunt','rally','wall','restore','clean'].includes(kind))aim=u;
+    this.send('act',u,aim,slot);
     if(ult){u.energy=0;u.queued=false}
     else if(slot===1)u.cd=5.4;
     u.busy=ult?.43:.24;
@@ -121,21 +133,21 @@ class Battle{
       case 'heal':this.heal(u,weak,power(2.45));cleanse(weak,1);break;
       case 'clean':allies.forEach(v=>{cleanse(v,2);apply(v,'atk',.18,4)});break;
       case 'weaken':en.forEach(v=>apply(v,'atk',-.22,4));break;
-      case 'silence':{const strong=en.slice().sort((a,b)=>b.atk-a.atk)[0];strike(strong,1.05);apply(strong,'silence',-1,3);break}
+      case 'silence':{strike(aim,1.05);apply(aim,'silence',-1,3);break}
       case 'evade':apply(u,'immune',1,1.7);strike(target,1.18);break;
       case 'wall':allies.forEach(v=>shield(v,power(.6,1.3)));apply(u,'taunt',1,4);break;
       case 'quake':en.forEach(v=>strike(v,.78,.55));apply(target,'stun',-1,1.8);break;
       case 'burst':strike(target,3.8);break;
       case 'nova':en.forEach(v=>strike(v,1.55));break;
       case 'flurry':for(let k=0;k<3;k++){const v=en[k%Math.min(2,en.length)];cleanse(v,1,false);strike(v,1.52)}break;
-      case 'hunt':strike(weakest(en),3.45);break;
+      case 'hunt':strike(aim,3.45);break;
       case 'freeze':en.forEach(v=>{strike(v,.84);apply(v,'stun',-1,1.4)});break;
       case 'plague':en.forEach(v=>{apply(v,'dot',-power(.31),5.02,{stackable:true});apply(v,'def',-.24,5)});break;
       case 'drain':en.forEach(v=>{charge(v,-35);strike(v,1)});break;
       case 'leech':this.heal(u,u,.6*strike(target,3.1));break;
       case 'revive':{
         const fallen=this.all.find(v=>v.side===u.side&&v.hp<=0);
-        if(fallen){fallen.hp=Math.round(fallen.max*.32);fallen.fx=[];this.send('float',fallen,'RISE','heal');break}
+        if(fallen){fallen.hp=Math.round(fallen.max*.32);fallen.fx=[];this.send('rise',fallen,u);this.send('float',fallen,'RISE','heal',u);break}
         allies.forEach(v=>this.heal(u,v,power(1.65)));break;
       }
       case 'restore':allies.forEach(v=>{this.heal(u,v,power(2.1));cleanse(v,2)});break;
@@ -178,8 +190,10 @@ class Battle{
       if(this.index===this.waves.length-1)this.win=this.done=true;
       else{
         this.delay=.78;
+        this.send('clear',this.index);
         for(const u of this.party)if(u.hp){u.fx=[];this.heal(u,u,u.max*.22)}
       }
     }
   }
 }
+
