@@ -1,6 +1,6 @@
 'use strict';
 // Increment VERSION when publishing changes to the static files.
-const VERSION='1.5.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
+const VERSION='1.6.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
 const FILES=[
   "./",
   "battle-ui.js",
