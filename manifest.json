@@ -1,0 +1,25 @@
+{
+  "name": "Studio Showdown",
+  "short_name": "Showdown",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#180e35",
+  "theme_color": "#180e35",
+  "icons": [
+    {
+      "src": "assets/icon-512.webp",
+      "type": "image/webp",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-192.webp",
+      "type": "image/webp",
+      "sizes": "192x192",
+      "purpose": "any"
+    }
+  ]
+}
