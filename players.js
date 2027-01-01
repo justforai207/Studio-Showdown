@@ -1,4 +1,7 @@
 'use strict';
+const WAR_DEFEND_DAYS = 2;
+const WAR_ATTACK_DAYS = 2;
+const WAR_REST_DAYS = 3;
 // Deterministic, compact population. Each saved tuple is [id, temperament, level, points].
 function rng(seed) {
   let n=seed>>>0;
@@ -380,6 +383,7 @@ function simulate(g,now=Date.now()){
   const week=weekOf(Math.floor(now/86400000));
   if(g.week<week){g.week=week;g.weekly={}}
   advanceArena(g,now);
+  advanceClans(g,now);
 }
 function ladder(g){
   const a=g.arena,rank=poolRank(a);
@@ -392,25 +396,417 @@ function ladder(g){
 // Legacy display compatibility. The full division is stored in g.arena.
 const leagues=['Bronze','Silver','Gold','Challenger','Apex'];
 
-function clans(g){
-  const scores=Array(CLAN_COUNT).fill(0),grinders=Array(CLAN_COUNT).fill(0);
-  for(const p of g.people){
-    const id=p[0]%CLAN_COUNT;
-    scores[id]+=p[3];
-    if(p[1]===0)grinders[id]++;
+// Clan seats encode capacity, so swapping occupants cannot overflow a role.
+// A null seat is open. -1 is the human, the other IDs refer to g.people.
+const ROLE_NAMES=['Leader','Elder','Admin','Member'];
+const WAR_RANKS=['Bronze','Silver','Gold','Challenger','Apex'];
+const WAR_DAY=86400000, WAR_LOCK=WAR_DEFEND_DAYS*WAR_DAY;
+const WAR_END=WAR_LOCK+WAR_ATTACK_DAYS*WAR_DAY, WAR_WEEK=WAR_END+WAR_REST_DAYS*WAR_DAY;
+const clanRole=seat=>seat<0?-1:seat===0?0:seat<=3?1:seat<=9?2:3;
+const clubCount=c=>c.seats.filter(x=>x!==null).length;
+const clanLevel=c=>1+Math.floor(c.xp/1000);
+const myClub=g=>g.social.clubs[g.social.home];
+const clanPlayer=(g,id)=>id===PLAYER_SEAT?g.name:rivalName(id);
+const clanLine=(g,id)=>id===PLAYER_SEAT?g.party.map(i=>stats(g.heroes[i])):squadOf(g,id);
+const warTime=(w,at)=>at<w.start+WAR_LOCK?'Defending':at<w.start+WAR_END?'Attacking':'Rest';
+const warDay=(w,at)=>Math.floor((at-w.start-WAR_LOCK)/WAR_DAY);
+const warDeadline=(w,at)=>w.start+({Defending:WAR_LOCK,Attacking:WAR_END,Rest:WAR_WEEK}[warTime(w,at)]);
+const guildByPlayer=(g,id)=>id===PLAYER_SEAT?g.social.home:g.social.affiliation[id];
+function clanNotice(c,at,text,id=null){
+  c.feed.unshift({at,text,id});
+  if(c.feed.length>38)c.feed.length=38;
+}
+function clubRecord(id,name,crest,min=1){
+  return {id,name,crest,min,seats:Array(20).fill(null),xp:0,rank:0,streak:0,wins:0,losses:0,feed:[]};
+}
+function setMembership(g,id){
+  // Keep the old save validator's 0..149 field in range. The new index
+  // also supports player-founded clans beyond the 150 original clans.
+  g.social.home=id;
+  g.clan=Math.min(id,CLAN_COUNT-1);
+}
+function socialState(g,now){
+  if(g.social?.version===2)return g.social;
+  const s=g.social={version:2,home:-1,clubs:[],affiliation:Array(AI_COUNT).fill(-1),
+    joined:Array(AI_COUNT).fill(g.started),since:now,war:null,anchor:null,sequence:0,receipts:[],
+    reserve:[],defense:g.defense.slice(),earnings:{},activity:now,revision:0};
+  g.clanCoins=Number.isSafeInteger(g.clanCoins)?g.clanCoins:0;
+  const seed=rng(g.seed^0x29a033c1),old=g.clan;
+  for(let i=0;i<CLAN_COUNT;i++){
+    const ids=Array.from({length:20},(_,j)=>i+j*CLAN_COUNT)
+      .sort((x,y)=>g.people[x][1]-g.people[y][1]||g.people[y][3]-g.people[x][3]||x-y);
+    const hard=ids.filter(id=>!g.people[id][1]).length;
+    const rank=hard>=12?4:hard>=4?2+i%2:i%2;
+    const min=[1,10,20,35,35][rank];
+    const c=clubRecord(i,clanName(i),i,min);
+    c.rank=rank;c.xp=rank*1850+Math.floor(seed()*1200);
+    // Keep free agents for recruitment. Each original member belongs to
+    // at most one clan, including the human in an upgraded V1 save.
+    const occupied=i===old?19:18+i%3;
+    // Leave a mix of play styles on the recruitment market, while
+    // retaining the strongest incumbent as leader.
+    while(ids.length>occupied)s.reserve.push(ids.splice(1+Math.floor(seed()*(ids.length-1)),1)[0]);
+    ids.forEach((id,j)=>{
+      c.seats[j]=id;s.affiliation[id]=i;
+      s.joined[id]=Math.max(0,g.started-Math.floor(seed()*60)*WAR_DAY);
+    });
+    s.clubs.push(c);
   }
-  if(g.clan>=0)scores[g.clan]+=g.rating;
-  return scores.map((score,id)=>({score,id,grinders:grinders[id]})).sort((a,b)=>b.score-a.score);
+  shuffleRivals(s.reserve,seed);
+  if(old>=0){
+    setMembership(g,old);myClub(g).seats[19]=PLAYER_SEAT;
+    s.since=g.started;
+    for(const line of g.messages.slice(0,10).reverse())clanNotice(myClub(g),now,line);
+    startClubRun(g,now);
+  }
+  return s;
 }
-function warScore(g,day=g.day){
-  const enemy=(g.clan+1+(day%149))%150;
-  const hours=Math.min(24,Math.max(0,Math.floor((Date.now()/86400000-day)*24)));
-  const tally=id=>Math.floor(hours*(2.8+rng(day*109+id*12777)()*1.3));
-  return {enemy,ours:tally(g.clan)+g.warPts,theirs:tally(enemy)};
+// AI rosters have a stable trained five and an expanding lower-level bench.
+// Profile and leaderboard totals use the same calculation. Cache AI totals
+// between progression updates, but always recalculate the player's roster.
+const socialPowerCache=new WeakMap(), benchValues=new Map();
+function rosterPower(g,id){
+  if(id===PLAYER_SEAT)return teamPower(g.heroes.filter(h=>h.stars).map(stats));
+  let cache=socialPowerCache.get(g.ai);
+  if(!cache){cache=new Map();socialPowerCache.set(g.ai,cache)}
+  if(cache.has(id))return cache.get(id);
+  const [,t,level]=g.people[id],team=squadOf(g,id);
+  const count=Math.min(CAST.length,5+Math.floor((level-1)*[.78,.54,.33][t]));
+  let power=teamPower(team),owned=5;
+  for(let j=0;owned<count;j++){
+    const hero=(id*7+j*13)%CAST.length;
+    if(team.some(u=>u.id===hero))continue;
+    const training=Math.max(1,Math.floor(team[0].level*(.72-.47*owned/count)));
+    const key=t+'-'+training+'-'+hero;
+    if(!benchValues.has(key)){
+      const gear=rivalTraining(training,t,0,worldLimits());
+      benchValues.set(key,stats({...blankHero(hero),...gear,level:training}).power);
+    }
+    power+=benchValues.get(key);
+    owned++;
+  }
+  cache.set(id,power);return power;
 }
-function clanFeed(g){
-  const rnd=rng(g.day+g.tick+g.clan);
-  const events=['secured a Tower floor','opened a new crate','set a new defense','donated badge parts','cleared an Elite stage','entered the Arena','attacked in the war'];
-  return Array.from({length:7},(_,i)=>rivalName(g.clan+150*Math.floor(rnd()*20))+' '+events[Math.floor(rnd()*events.length)]+' · '+(i*13+2)+'m');
+function clanPower(g,c){
+  return c.seats.reduce((p,id)=>p+(id===null?0:rosterPower(g,id)),0);
+}
+function clans(g){
+  return g.social.clubs.map(c=>({id:c.id,score:clanPower(g,c),grinders:c.seats.filter(id=>id!=null&&id>=0&&!g.people[id][1]).length}))
+    .sort((a,b)=>b.score-a.score||a.id-b.id);
+}
+function recruitClan(g,c,now,amount=20){
+  const s=g.social;
+  let count=0;
+  while(c.seats.includes(null)&&count<amount){
+    // Prioritize eligible free agents. If necessary, an AI in a full
+    // non-participating clan can take a new offer between wars.
+    let i=s.reserve.findIndex(id=>g.people[id][2]>=c.min);
+    if(i<0){
+      const eligible=id=>id!==null&&id>=0&&g.people[id][2]>=c.min;
+      const donor=s.clubs.filter(k=>k!==c&&k!==myClub(g)&&!s.war?.clans.includes(k.id)&&
+        k.id!==s.war?.next&&clubCount(k)>12&&k.seats.slice(1).some(eligible))
+        .sort((a,b)=>clubCount(b)-clubCount(a))[0];
+      if(!donor)break;
+      const pos=19-donor.seats.slice().reverse().findIndex(eligible);
+      i=s.reserve.push(donor.seats.splice(pos,1)[0])-1;donor.seats.push(null);
+    }
+    const id=s.reserve.splice(i,1)[0];
+    c.seats[c.seats.indexOf(null)]=id;s.joined[id]=now;s.affiliation[id]=c.id;
+    count++;s.revision++;
+  }
+  if(count)clanNotice(c,now,count===1?'One recruit joined the clan.':count+' recruits joined the clan.');
+  return count;
+}
+function clanAccess(g,c){
+  if(!c)return 'Clan unavailable';
+  if(g.social.home===c.id)return 'Your clan';
+  if(g.social.home>=0)return 'Leave your clan first';
+  if(g.level<c.min)return 'Requires profile level '+c.min;
+  if(!c.seats.includes(null))return 'Clan full';
+  return '';
+}
+function joinClan(g,id,now=Date.now()){
+  advanceClans(g,now);
+  const s=g.social,c=s.clubs[id];
+  if(id===-1){
+    const old=myClub(g);
+    if(!old||s.war&&warTime(s.war,now)==='Attacking')return false;
+    const seat=old.seats.indexOf(PLAYER_SEAT);
+    // Promote the next senior member into each vacancy on departure.
+    old.seats.splice(seat,1);old.seats.push(null);
+    if(old.seats[0]===null){
+      const first=old.seats.findIndex(v=>v!==null);
+      if(first>0){old.seats[0]=old.seats[first];old.seats[first]=null}
+    }
+    clanNotice(old,now,g.name+' left the clan.');
+    setMembership(g,-1);s.war=null;
+  }else{
+    if(clanAccess(g,c))return false;
+    c.seats[c.seats[0]===null?0:c.seats.lastIndexOf(null)]=PLAYER_SEAT;
+    setMembership(g,id);s.since=now;
+    clanNotice(c,now,'joined the clan.',PLAYER_SEAT);
+    startClubRun(g,now);
+  }
+  s.revision++;g.messages=[];g.clanSwitch=g.day;
+  return true;
+}
+function createClan(g,name,min,crest,now=Date.now()){
+  advanceClans(g,now);
+  const s=g.social;
+  name=String(name).trim().replace(/\s+/g,' ');
+  if(myClub(g))return 'Leave your current clan first';
+  if(name.length<2||name.length>20)return 'Choose a name of 2 to 20 characters';
+  if(s.clubs.some(c=>c.name.toLowerCase()===name.toLowerCase()))return 'That name is taken';
+  if(!Number.isInteger(min)||min<1||min>g.level)return 'Choose a requirement up to your level';
+  if(!Number.isInteger(crest)||crest<0||crest>=12)return 'Choose a crest';
+  const c=clubRecord(s.clubs.length,name,crest,min);
+  s.clubs.push(c);c.seats[0]=PLAYER_SEAT;
+  setMembership(g,c.id);s.since=now;s.revision++;
+  clanNotice(c,now,'founded '+name+'.',PLAYER_SEAT);
+  startClubRun(g,now);
+  return '';
+}
+function canManage(g,c,now=Date.now()){
+  return !!c&&c===myClub(g)&&[0,1].includes(clanRole(c.seats.indexOf(PLAYER_SEAT)))&&
+    (!g.social.war||warTime(g.social.war,now)!=='Attacking');
+}
+function manageClan(g,id,op,swap=-1,now=Date.now()){
+  advanceClans(g,now);
+  const s=g.social,c=myClub(g);
+  if(!canManage(g,c,now))return 'Management unavailable during attacks or for this role';
+  const me=clanRole(c.seats.indexOf(PLAYER_SEAT));
+  if(op==='minimum'){
+    if(me!==0||!Number.isInteger(id)||id<1||id>g.level)return 'Choose a level within your profile level';
+    if(s.reserve.filter(k=>g.people[k][2]>=id).length<20-clubCount(c))return 'Recruit before raising the requirement';
+    c.min=id;clanNotice(c,now,'set the minimum profile level to '+id+'.',PLAYER_SEAT);
+  }else if(op==='recruit'){
+    if(!recruitClan(g,c,now))return 'No eligible recruits or open seats';
+  }else{
+    const i=c.seats.indexOf(id),role=clanRole(i);
+    if(id==null||id<0||role<=me)return 'Choose a lower-ranked AI member';
+    if(op==='kick'){
+      c.seats[i]=null;s.affiliation[id]=-1;s.reserve.push(id);
+      clanNotice(c,now,rivalName(id)+' was removed by '+g.name+'.');
+    }else{
+      const target=role+(op==='promote'?-1:op==='demote'?1:10);
+      // Exchanges are explicit when the target role has no empty seat.
+      if(target<me||target>3||!Number.isInteger(swap)||swap<0||swap>=20||
+        clanRole(swap)!==target||target===me&&c.seats[swap]!==null&&c.seats[swap]!==PLAYER_SEAT)return 'Choose a valid role exchange';
+      [c.seats[i],c.seats[swap]]=[c.seats[swap],c.seats[i]];
+      clanNotice(c,now,'is now '+ROLE_NAMES[target]+'.',id);
+    }
+  }
+  s.revision++;
+  if(warTime(s.war,now)==='Defending')arrangeWar(g,s.war,now);
+  return '';
+}
+function clanActivity(g,now){
+  const s=g.social;
+  const days=Math.max(0,Math.floor((now-s.activity)/WAR_DAY));
+  if(!days)return;
+  for(const c of s.clubs){
+    const daily=c.seats.reduce((sum,id)=>sum+(id===null?0:id===PLAYER_SEAT?0:3-g.people[id][1]),0);
+    c.xp+=days*daily;
+  }
+  s.activity+=days*WAR_DAY;
+}
+function clanFeed(g,c,now=Date.now()){
+  const bucket=12*60000,index=Math.floor(now/bucket);
+  const events=c.feed.slice();
+  const ai=c.seats.filter(id=>id!==null&&id>=0);
+  if(ai.length)for(let j=index;j>index-24;j--){
+    const random=rng(g.seed^Math.imul(j,1979)^c.id);
+    const at=j*bucket,id=ai[Math.floor(random()*ai.length)];
+    if(at<g.social.joined[id])continue;
+    const team=squadOf(g,id),hero=team[Math.floor(random()*5)];
+    const text=['unlocked '+CAST[(j+id)%CAST.length].name+'.','equipped a badge on '+hero.name+'.',
+      'promoted '+hero.name+' to '+(hero.grade||TIERS[hero.rank])+'.',
+      'trained '+hero.name+' to level '+hero.level+'.','raised '+hero.name+' to '+hero.stars+'★.'][j%5];
+    events.push({at,id,text});
+  }
+  return events.sort((a,b)=>b.at-a.at).slice(0,42);
+}
+
+// A war starts on first membership. Its calendar survives a change of
+// clan, a timezone change, an app restart, and missed weeks.
+const activeWarMatch=new WeakMap();
+function matchClub(g,start,avoid=-1){
+  const c=myClub(g);
+  const random=rng(g.seed^Math.floor(start/60000)^Math.imul(c.id,7919));
+  const score=k=>Math.abs(k.rank-c.rank)*10+Math.abs(k.xp-c.xp)/5000+random();
+  const full=g.social.clubs.filter(k=>k!==c&&k.id!==avoid&&clubCount(k)===20);
+  const pool=full.length?full:g.social.clubs.filter(k=>k!==c);
+  return pool.map(k=>[k.id,score(k)]).sort((a,b)=>a[1]-b[1])[0][0];
+}
+function startClubRun(g,now){
+  const s=g.social;
+  if(s.anchor===null)s.anchor=now;
+  const start=s.anchor+Math.floor(Math.max(0,now-s.anchor)/WAR_WEEK)*WAR_WEEK;
+  const c=myClub(g);
+  recruitClan(g,c,now);
+  if(now>=start+WAR_LOCK){
+    // A new member cannot inherit someone else's attack or collect a
+    // concluded war. They can scout the next opponent during this wait.
+    s.war={start,clans:[c.id],next:matchClub(g,start+WAR_WEEK),waiting:true,log:[],paid:true};
+  }else createWar(g,start,matchClub(g,start),now);
+}
+function createWar(g,start,opponent,at=start){
+  const s=g.social,c=myClub(g),other=s.clubs[opponent];
+  const w=s.war={start,clans:[c.id,opponent],ranks:[c.rank,other.rank],locked:false,paid:false,
+    cycle:1+Math.round((start-s.anchor)/WAR_WEEK),grid:[[],[]],seat:null,used:[],log:[],
+    damage:[0,0],clearedAt:[null,null],plan:[],cursor:0,match:null,next:null};
+  recruitClan(g,c,at);recruitClan(g,other,at);
+  arrangeWar(g,w,at);
+  for(const k of [c,other]){
+    clanNotice(k,at,'Defense opens against '+(k===c?other:c).name+'.');
+    const id=k.seats.find(v=>v!==null&&v>=0);
+    if(id!=null)clanNotice(k,at,'set a five-hero defense.',id);
+  }
+  s.revision++;return w;
+}
+function defenseSlot(g,id,pace){
+  const team=id===PLAYER_SEAT?g.social.defense.map(i=>({...stats(g.heroes[i]),bits:g.heroes[i].bits})):squadOf(g,id,pace);
+  // Save the exact five builds at the start of attacks. No re-rolls when
+  // the rival advances or the player upgrades a hero during the war.
+  const builds=team.map(({id,level,stars,rank,bits,skills,grade})=>({id,level,stars,rank,bits,skills:skills.slice(),grade:grade||TIERS[rank]}));
+  const max=team.reduce((sum,h)=>sum+h.hp,0);
+  return {id,builds,max,hp:max,power:teamPower(team),stars:0};
+}
+function arrangeWar(g,w,at){
+  if(w.locked||w.waiting)return;
+  const pace=rivalPace(Math.max(0,(at-g.started)/60000),g.ai.activity);
+  w.grid=w.clans.map((id,side)=>{
+    const cards=g.social.clubs[id].seats.filter(v=>v!==null&&v!==PLAYER_SEAT)
+      .map(v=>defenseSlot(g,v,pace)).sort((a,b)=>b.power-a.power||a.id-b.id);
+    if(!side){
+      const mine=defenseSlot(g,PLAYER_SEAT,pace);
+      const position=w.seat??cards.filter(card=>card.power>mine.power).length;
+      while(cards.length<19)cards.push(null);
+      cards.splice(position,0,mine);
+    }
+    while(cards.length<20)cards.push(null);
+    return cards;
+  });
+  w.arranged=at;
+}
+function setWarDefense(g,index,ids,now=Date.now()){
+  advanceClans(g,now);
+  const w=g.social.war;
+  if(!w||w.waiting||w.locked||warTime(w,now)!=='Defending')return 'Defense has closed';
+  if(!Number.isInteger(index)||index<0||index>=20||!campaignSquadReady(g,ids))return 'Select five unlocked heroes and a slot';
+  g.social.defense=ids.slice();w.seat=index;
+  arrangeWar(g,w,now);g.social.revision++;
+  clanNotice(myClub(g),now,'placed a defense in row '+(1+Math.floor(index/5))+', slot '+(1+index%5)+'.',PLAYER_SEAT);
+  return '';
+}
+function lockWar(g,w){
+  const at=w.start+WAR_LOCK;
+  for(const id of w.clans)recruitClan(g,g.social.clubs[id],at);
+  arrangeWar(g,w,at);
+  w.locked=true;g.social.revision++;
+  const random=rng(g.seed^Math.floor(w.start/1000)^Math.imul(w.clans[1]+1,2917));
+  for(let day=0;day<WAR_ATTACK_DAYS;day++){
+    w.grid.forEach((slots,side)=>{
+      const ids=slots.filter(x=>x&&x.id>=0).map(x=>x.id);
+      shuffleRivals(ids,random).forEach((id,j)=>{
+        // Stratify across the day so neither team fires all its attacks
+        // at midnight. Each scheduled slot belongs to one unique member.
+        const due=at+day*WAR_DAY+Math.floor((j+.08+.84*random())/ids.length*WAR_DAY);
+        w.plan.push({due,side,id,seed:Math.floor(random()*4294967296)});
+      });
+    });
+  }
+  w.plan.sort((a,b)=>a.due-b.due||a.id-b.id);
+}
+const survivingSlots=slots=>slots.filter(x=>x&&x.hp>0).length;
+function frontRow(slots){
+  const i=slots.findIndex(x=>x&&x.hp>0);
+  return i<0?-1:Math.floor(i/5);
+}
+function warVerdict(w){
+  const [a,b]=w.clearedAt;
+  if(a!==b&&(a!==null||b!==null))
+    return {winner:b===null||a!==null&&a<b?0:1,reason:'First full clear'};
+  const [left,right]=w.grid.map(survivingSlots);
+  if(left!==right)return {winner:left>right?0:1,reason:'Surviving teams'};
+  if(w.damage[0]!==w.damage[1])return {winner:w.damage[0]>w.damage[1]?0:1,reason:'Total damage'};
+  return {winner:-1,reason:'Exact tie'};
+}
+function recordWarHit(g,w,side,id,index,stars,damage,remaining,at){
+  const enemy=w.grid[1-side],slot=enemy[index];
+  if(w.result||!slot?.hp||Math.floor(index/5)!==frontRow(enemy))return null;
+  // A failed hit leaves a shared health pool for the next attacker.
+  slot.hp=stars?0:Math.max(5,Math.min(slot.hp,Math.round(remaining)));
+  slot.stars=stars;
+  const hit={side,id,target:slot.id,index,stars,damage:Math.max(0,Math.round(damage)),
+    hp:slot.hp,max:slot.max,at};
+  w.log.push(hit);w.damage[side]+=hit.damage;
+  if(!slot.hp&&enemy.length===20&&enemy.every(x=>x&&x.hp===0)){
+    w.clearedAt[side]=at;w.result=warVerdict(w);
+  }
+  g.social.revision++;
+  return hit;
+}
+function aiWarHit(g,w,event){
+  const {side,id,due,seed}=event,slots=w.grid[1-side],row=frontRow(slots);
+  if(row<0)return;
+  const random=rng(seed),attacker=w.grid[side].find(x=>x?.id===id);
+  const options=[];
+  for(let j=row*5;j<row*5+5;j++){
+    const slot=slots[j];
+    if(slot?.hp>0)options.push({j,weight:slot.hp/slot.max+.38*random()});
+  }
+  const index=options.sort((a,b)=>a.weight-b.weight)[0].j,slot=slots[index];
+  const ratio=attacker.power/slot.power,hp=slot.hp/slot.max;
+  const edge=[.045,0,-.045][g.people[id][1]];
+  const chance=clamp(.28+.68*Math.log(ratio)+.84*(1-hp)+edge,.055,.975);
+  const won=random()<chance,quality=random()+(ratio-1)*.4+(1-hp)*.42;
+  const left=won?0:Math.max(5,slot.hp-Math.round(slot.max*clamp((.10+.28*random())*ratio,.05,.66)));
+  const stars=won?(quality>.86?3:quality>.41?2:1):0;
+  recordWarHit(g,w,side,id,index,stars,slot.hp-left,left,due);
+}
+function runWarEvents(g,w,until){
+  while(!w.result&&w.cursor<w.plan.length&&w.plan[w.cursor].due<=until)aiWarHit(g,w,w.plan[w.cursor++]);
+}
+function advanceClans(g,now=Date.now()){
+  const s=socialState(g,now);
+  // The old daily payout in game.js reads this field after simulate().
+  // V2 stores attempts in the war itself, never in this legacy counter.
+  g.wars=0;
+  if(!s.war){clanActivity(g,now);return}
+  for(;;){
+    const w=s.war;
+    if(w.match){
+      if(activeWarMatch.get(g)===w.match&&now<w.start+WAR_END)return;
+      // Reload or a paused battle timed out. The day ticket was already spent.
+      finishWarAttack(g,0,null,w.match.time);
+    }
+    if(now<w.start+WAR_LOCK){
+      // Defense previews refresh with the normal world tick. Only real
+      // roster and battle changes should count as war events on disk.
+      const at=w.start+Math.floor((now-w.start)/300000)*300000;
+      if(!w.waiting&&at>w.arranged)arrangeWar(g,w,at);
+      break;
+    }
+    if(!w.waiting&&!w.paid){
+      if(!w.locked)lockWar(g,w);
+      runWarEvents(g,w,Math.min(now,w.start+WAR_END-1));
+      if(now>=w.start+WAR_END){
+        clanActivity(g,w.start+WAR_END);
+        settleClanWar(g,w);
+        w.next=matchClub(g,w.start+WAR_WEEK,w.clans[1]);s.revision++;
+      }
+    }
+    if(now<w.start+WAR_WEEK)break;
+    clanActivity(g,w.start+WAR_WEEK);
+    createWar(g,w.start+WAR_WEEK,w.next);
+  }
+  clanActivity(g,now);
+}
+// Old clients may ask for a tally. Only actual cleared teams count.
+function warScore(g){
+  const w=g.social?.war;
+  return !w?.grid?{enemy:w?.next??-1,ours:0,theirs:0}:
+    {enemy:w.clans[1],ours:20-survivingSlots(w.grid[1]),theirs:20-survivingSlots(w.grid[0])};
 }
 

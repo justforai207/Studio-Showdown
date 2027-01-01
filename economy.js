@@ -156,13 +156,9 @@ function buy(g,i){
   if(g[wallet]<cost)return false;
   g[wallet]-=cost;grant();return true;
 }
-function joinClan(g,id){
-  if(g.clanSwitch===g.day||g.wars)return false;
-  g.clan=id;g.messages=[];g.clanSwitch=g.day;return true;
-}
 function donate(g){
   if(g.donated||g.coins<500||g.clan<0)return false;
-  g.donated=true;g.coins-=500;g.tokens+=8;g.messages.unshift('You donated 500 coins · +8 tokens');return true;
+  g.donated=true;g.coins-=500;g.tokens+=8;myClub(g).xp+=15;clanNotice(myClub(g),Date.now(),'donated 500 coins · +15 Clan XP.',PLAYER_SEAT);return true;
 }
 
 // All payouts use integer hundredths so a half-unit always rounds up.
@@ -220,6 +216,7 @@ function setArenaDefense(g,ids,now=Date.now()){
 // through unchanged. Only a deployed Arena match may alter pool placement.
 const originalPlayable=canPlay,originalSpend=spendAttempt,originalReward=reward;
 canPlay=function(g,m){
+  if(m.type==='war')return warAccess(g,m);
   if(m.type!=='arena'&&m.type!=='defense')return originalPlayable(g,m);
   const now=Date.now();
   if(g.day<Math.floor(now/86400000))tick(g,now);
@@ -231,6 +228,7 @@ canPlay=function(g,m){
   return originalPlayable(g,m);
 };
 spendAttempt=function(g,m){
+  if(m.type==='war')return beginWarAttack(g,m);
   if(m.type!=='arena')return originalSpend(g,m);
   if(canPlay(g,m))return false;
   const a=g.arena;
@@ -243,6 +241,7 @@ spendAttempt=function(g,m){
   return true;
 };
 reward=function(g,m,party,stars){
+  if(m.type==='war')return claimWarBattle(g,m,party,stars);
   if(m.type!=='arena')return originalReward(g,m,party,stars);
   const a=g.arena;
   if(!a?.match||a.match.id!==m.n||a.match.ticket!==m.ticket||m.season!==a.season)return [];
@@ -253,5 +252,123 @@ reward=function(g,m,party,stars){
   g.rating=rating;
   m.result=resolveAttack(g,stars>0,Date.now());
   return out.filter(label=>!label.endsWith(' rating'));
+};
+
+// The rules modal, settlement and animated receipt all read this table.
+// Columns: Diamonds, Clan Coins, Coins, focused hero shards, shared Clan XP.
+const WAR_REWARDS=[
+  [[150,1200,25000,10,300],[75,600,12000,4,120]],
+  [[220,1800,40000,15,450],[110,900,20000,6,180]],
+  [[310,2600,60000,22,650],[155,1300,30000,9,260]],
+  [[420,3600,85000,30,900],[210,1800,42500,12,360]],
+  [[550,5000,120000,40,1200],[275,2500,60000,16,480]]
+];
+function warPayout(rank,won){
+  const [diamonds,clanCoins,coins,shards,xp]=WAR_REWARDS[rank][won?0:1];
+  return {diamonds,clanCoins,coins,shards,xp};
+}
+const warHero=(g,w)=>(g.seed+w.cycle-1)%CAST.length;
+function warStreak(c,result){
+  if(!result){c.streak=0;return}
+  if(result>0)c.wins++;else c.losses++;
+  c.streak=(Math.sign(c.streak)===result?c.streak:0)+result;
+  if(Math.abs(c.streak)===3){
+    c.rank=clamp(c.rank+result,0,WAR_RANKS.length-1);c.streak=0;
+  }
+}
+function settleClanWar(g,w){
+  if(w.paid||w.waiting)return;
+  const s=g.social,focus=warHero(g,w),at=w.start+WAR_END;
+  w.result=warVerdict(w);
+  const {winner,reason}=w.result;
+  w.clans.forEach((clanId,side)=>{
+    const c=s.clubs[clanId],rank=w.ranks[side],outcome=winner<0?'Draw':side===winner?'Victory':'Defeat';
+    const pay=warPayout(rank,winner===side);
+    c.xp+=pay.xp;
+    warStreak(c,winner<0?0:side===winner?1:-1);
+    clanNotice(c,at,outcome+' · '+reason+' · +'+pay.xp+' Clan XP');
+    // The locked defense roster is the participation list. Clan XP is
+    // shared and posted once, while every defender gets a personal payout.
+    for(const slot of w.grid[side]){
+      if(!slot)continue;
+      if(slot.id===PLAYER_SEAT){
+        g.gems+=pay.diamonds;g.clanCoins+=pay.clanCoins;g.coins+=pay.coins;
+        g.heroes[focus].shards+=pay.shards;
+        s.receipts.push({start:w.start,cycle:w.cycle,clanId,opponent:w.clans[1-side],rank,next:c.rank,
+          outcome,reason,focus,pay});
+      }else{
+        const bank=s.earnings[slot.id]??=[0,0,0,{}];
+        bank[0]+=pay.diamonds;bank[1]+=pay.clanCoins;bank[2]+=pay.coins;
+        bank[3][focus]=(bank[3][focus]||0)+pay.shards;
+      }
+    }
+  });
+  w.paid=true;
+}
+function warAccess(g,m,now=Date.now()){
+  advanceClans(g,now);
+  const w=g.social.war;
+  if(!w||w.waiting||warTime(w,now)!=='Attacking'||!w.locked||w.result||w.paid)
+    return 'War attacks are closed';
+  const day=warDay(w,now);
+  if(m.start!==w.start||m.day!==day||m.enemy!==w.clans[1])return 'Choose a current target';
+  if(w.used[day]||w.match)return 'Today’s war attack is spent';
+  const slot=w.grid[1][m.seat];
+  if(!Number.isInteger(m.seat)||!slot?.hp||slot.id!==m.n)return 'Slot unavailable';
+  if(frontRow(w.grid[1])!==Math.floor(m.seat/5))return 'Clear the front row first';
+  return '';
+}
+function beginWarAttack(g,m,now=Date.now()){
+  if(warAccess(g,m,now))return false;
+  const s=g.social,w=s.war;
+  w.used[m.day]=true;
+  m.ticket=++s.sequence;
+  w.match={ticket:m.ticket,index:m.seat,id:m.n,time:now};
+  activeWarMatch.set(g,w.match);
+  s.revision++;return true;
+}
+function finishWarAttack(g,stars,battle,now){
+  const w=g.social.war,match=w.match;
+  if(!match)return null;
+  activeWarMatch.delete(g);w.match=null;
+  const target=w.grid[1][match.index];
+  const dealt=battle?battle.party.reduce((sum,u)=>sum+u.dealt,0):stars?target.hp:0;
+  const left=battle?battle.foes.reduce((sum,u)=>sum+u.hp,0):target.hp;
+  // A fight begun just before the daily boundary belongs to that day's
+  // ticket. Delayed AI actions also stay on their original attack day.
+  const endOfDay=w.start+WAR_LOCK+(warDay(w,match.time)+1)*WAR_DAY;
+  const resolved=Math.min(now,endOfDay-1);
+  const hit=recordWarHit(g,w,0,PLAYER_SEAT,match.index,stars,dealt,left,resolved);
+  // Background challengers wait for the reserved defender, then re-target
+  // the current front. Keep times monotonic if a live battle was paused.
+  for(let i=w.cursor;i<w.plan.length&&w.plan[i].due<resolved;i++)w.plan[i].due=resolved;
+  return hit;
+}
+function claimWarBattle(g,m,party,stars,now=Date.now()){
+  const w=g.social.war;
+  if(!w?.match||w.match.ticket!==m.ticket||w.match.id!==m.n||w.start!==m.start)return [];
+  if(now>=w.start+WAR_END){advanceClans(g,now);return []}
+  const battle=typeof live!=='undefined'&&live?.m===m?live.b:null;
+  m.result=finishWarAttack(g,stars,battle,now);
+  const pts=g.warPts;
+  const loot=originalReward(g,m,party,stars).filter(label=>!label.endsWith(' war points'));
+  g.warPts=pts;
+  advanceClans(g,now);
+  return loot;
+}
+// Keep the existing battle renderer. A wounded slot shares its remaining
+// HP across the five locked builds so every deployment is still a 5v5.
+const standardWaves=wavesFor;
+wavesFor=function(g,m){
+  if(m.type!=='war')return standardWaves(g,m);
+  const w=g.social.war,slot=w?.grid?.[1]?.[m.seat];
+  if(!slot||!slot.hp||w.match?.ticket!==m.ticket||!w.match||slot.id!==m.n)return [];
+  let hp=slot.hp,total=slot.max;
+  return [slot.builds.map((build,i)=>{
+    const unit=stats(build);
+    const share=clamp(Math.round(unit.hp/total*hp),1,hp-(4-i));
+    hp-=share;total-=unit.hp;unit.hp=share;
+    return unit;
+  })];
 };
 

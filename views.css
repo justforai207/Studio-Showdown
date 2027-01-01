@@ -578,3 +578,196 @@
 }
 @media(prefers-reduced-motion:reduce){.seasonRibbon{animation:none}}
 
+/* Clan Hub, clan directory and member inspections */
+:is(.clan,.leaders,.browse,.warLog) header{gap:.75rem}
+.guildLayout{gap:.72rem}
+.guildMoney,.guildAvatar,.guildMember,.guildEntry,.guildVisit,.boardTools,.guildBio,.guildStats,
+.roleControls,.feedEntry,.feedActions,.warEvent,.defenseInfo,.warClock,.fieldSwitch,
+.warInspect,.warCell,.nextGuild,.warPrep,.phasePath{display:flex;align-items:center;gap:.65rem}
+.guildMoney{background:#0e082dbf;box-shadow:inset 0 1px #ba9be478;border-radius:2rem;height:1.92rem;
+  gap:.26rem;padding-right:.88rem;font-size:1.18rem;color:#ffefb2;font-weight:700}
+.guildCoin{aspect-ratio:1;vertical-align:middle;filter:drop-shadow(.05rem .1rem .12rem #10083088)}
+.guildMoney .guildCoin{width:2.22rem}
+.prizeArt .guildCoin{width:100%}
+.guildSide,.warSide{width:clamp(12rem,24vw,14.4rem);flex:none;
+  background:radial-gradient(ellipse at 50% 5%,#8164d4ab,transparent 64%),linear-gradient(151deg,#452379e6,#160e31f0);
+  border:1px solid #bda2e79e;box-shadow:inset 0 .12rem #efd6ff33;border-radius:1rem;text-align:center;padding:.62rem}
+.guildSide{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:.24rem}
+.guildSide>*{flex:none;max-width:100%}
+.guildCrest{display:block;width:3.45rem;flex:none;filter:drop-shadow(0 .18rem .14rem #180c3588)}
+.guildSide>.guildCrest{width:4.98rem;filter:drop-shadow(0 .2rem .16rem #190a42) drop-shadow(0 0 .85rem #bda4fb6e)}
+.guildSide h2,.nextGuild h2{font-size:1.15rem;font-style:italic;overflow-wrap:anywhere;color:#fff5db}
+.guildSide>.pill{min-width:90%;padding:.25rem .5rem;font-size:1.05rem}
+.guildSide>span{font-size:.98rem}
+.clanXP{width:91%}
+.clanXP .bar{height:.47rem;margin:.25rem auto .15rem}
+.guildTotals{border-block:1px solid #e2d3ff38;padding:.23rem 0;width:100%}
+.guildTotals strong{font:italic 700 1.17rem Show,sans-serif;color:var(--gold)}
+.guildRank,.guildRole{display:inline-block;text-align:center;font-weight:700;letter-spacing:.045em;line-height:1.12;
+  padding:.22rem .55rem;border:1px solid var(--shine);color:var(--shine);background:linear-gradient(155deg,var(--shade),#1f1436);
+  font-size:.87rem;border-radius:.44rem;text-transform:uppercase;white-space:nowrap}
+.guildRank{transform:skew(-6deg);box-shadow:0 .11rem .16rem #170c384d}
+.gr0{--shine:#ffcc92;--shade:#995138}
+.gr1,.role3{--shine:#e0e6ff;--shade:#515584}
+.gr2,.role0{--shine:#ffea79;--shade:#92501e}
+.gr3,.role2{--shine:#8ef5ff;--shade:#235ead}
+.gr4,.role1{--shine:#ffbaff;--shade:#932aac}
+.guildRole{border-radius:2rem;min-width:5rem}
+.guildRosterTitle{text-align:center;color:#ebddff;padding:.88rem;background:#13062577}
+.guildMember,.guildVisit{width:100%;text-align:left;min-width:0}
+.guildMember{padding:.38rem .75rem;gap:.76rem;border-radius:.68rem;
+  background:linear-gradient(113deg,#574181b3,#301e4e99 70%);margin-bottom:.37rem}
+.guildMember.mine{background:linear-gradient(119deg,#774486,#483771)}
+.guildAvatar{width:3.15rem;flex:none;aspect-ratio:1;position:relative;display:block}
+.guildAvatar .portrait{width:100%;border-radius:.64rem;border:.115rem solid #dac7ff;
+  background:linear-gradient(127deg,#288ed7,#341976);box-shadow:0 .12rem .3rem #13082494}
+.guildAvatar>i:not(.portrait){position:absolute;bottom:-.1rem;right:-.15rem;width:.79rem;height:.79rem;border-radius:50%;background:#9684aa;border:.13rem solid #2a1748}
+.guildAvatar .here{background:#5bffbd;box-shadow:0 0 .54rem #47ffacaa}
+.guildMember strong,.guildVisit strong{font-size:1.18rem;overflow-wrap:anywhere}
+.guildPower{text-align:right;min-width:6rem;color:#ffdf78;font-size:1.17rem;font-weight:700}
+.guildPower small{font-weight:400}
+.guildMember>.ico,.guildVisit>.ico{color:#d7b2ff}
+.guildBoard,.warEvents{margin:0 calc(1rem + var(--e)) max(.52rem,env(safe-area-inset-bottom)) calc(1rem + var(--s))}
+.guildBoard{display:flex;flex-direction:column;flex:1;min-height:0;border-radius:.86rem;overflow:hidden;background:#160d2c59}
+.boardTools{padding:.38rem .65rem;background:#170d2f99;justify-content:space-between}
+.boardTools>.tabs{flex:1;padding:0;background:none}
+.boardTools>.tabs button{font-size:.9rem;padding:.65rem .2rem}
+.boardTools>b{text-align:center;color:#ecd9ff;text-transform:uppercase;letter-spacing:.045em}
+.boardTools input,.guildForm input[type=text],#newClanName,.guildForm select{color:#fff;background:#130f35;
+  border-radius:.52rem;border:1px solid #c7a8ff8a;padding:.32rem .6rem;height:2.5rem;user-select:text;-webkit-user-select:text}
+.boardTools input{width:min(22vw,13.5rem)}
+.boardTools input::placeholder,#newClanName::placeholder{color:#d8c3f3}
+.guildEntry{padding:.27rem .68rem}
+.guildEntry>.gold{min-width:2.6rem;font:italic 700 1.04rem Show,sans-serif}
+.guildEntry .guildCrest{width:3.24rem}
+.guildVisit{min-height:3.68rem;flex:1}
+.guildEntry .pill{min-width:5rem}
+.guildLink,.playerLink{font-weight:700;color:var(--mint);text-align:left}
+.playerLink{color:white}
+.poolRow .rivalName button{line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.guildForm{display:flex;flex-direction:column;gap:.66rem}
+.guildForm>label{display:flex;align-items:center;justify-content:space-between}
+.guildForm input,.guildForm select{width:59%}
+.guildForm select{padding:.19rem .5rem}
+.crestPick{display:grid;grid-template-columns:repeat(6,1fr);gap:.2rem}
+.crestPick label{position:relative;cursor:pointer;border-radius:.52rem;background:#25134488}
+.crestPick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
+.crestPick .guildCrest{margin:.08rem auto;width:3.28rem;pointer-events:none}
+.crestPick label:has(:checked){background:#a782ff77;box-shadow:inset 0 0 0 .14rem #ffe56c}
+.guildBio .guildAvatar{width:4.2rem}
+.guildBio>div:last-child{text-align:right;max-width:40%}
+.guildBio .guildLink{display:block;margin-top:.27rem;overflow-wrap:anywhere}
+.guildBio .guildLink .ico{width:1rem}
+.guildBio h3{font-size:1.23rem;overflow-wrap:anywhere}
+.guildStats,.feedEntry,.warEvent,.feedActions,.defenseInfo,.phasePath{justify-content:space-between}
+.guildStats{background:#16092a73;border-radius:.54rem;padding:.44rem .66rem;margin:.59rem 0}
+.guildStats em{font-weight:700}
+.memberProfile>.row5{justify-content:space-evenly;margin:.3rem 0}
+.memberProfile .face{width:4.35rem;border-radius:.55rem}
+.roleControls{justify-content:center;margin-top:.84rem}
+.feedActions{padding:.43rem .38rem .8rem}
+.feedEntry{font-size:1.04rem;min-height:3rem}
+.feedEntry small,.warEvent small{white-space:nowrap}
+.feedEntry .guildLink,.warEvent .guildLink{padding:.14rem 0}
+.defenseInfo{margin:.77rem 0 .6rem;padding:.55rem 0;border-block:1px solid #eadcff55}
+.defenseInfo .pill{font-size:1rem;white-space:normal;max-width:60%;min-height:2.72rem}
+
+/* Four rows stay visible together on a landscape phone. */
+.warClock{gap:.5rem;border-radius:3rem;background:#100a29bf;border:1px solid #e6d4ff42;padding:.39rem .82rem;font-weight:600}
+.warClock b{font-variant-numeric:tabular-nums;color:var(--mint)}
+.warClock .ico{color:#e4cfff}
+.guildLayout .tabs button{padding:.59rem .22rem}
+.warSide{padding:.4rem .53rem;background:radial-gradient(ellipse at 50% 20%,#3656a3ad,transparent 60%),linear-gradient(160deg,#2a205a,#271438 66%,#6e254e)}
+.streak{font:700 1rem Cond,sans-serif;letter-spacing:.11em;color:#95ffe2;margin-left:.3rem}
+.streak.loss,.enemyHit{color:#ffa2ba}
+.warContestant{margin:.19rem 0}
+.warContestant small{font-variant-numeric:tabular-nums;line-height:1.14}
+.warContestant small b{color:#80ffcb}
+.warContestant+.clanVersus+.warContestant small b{color:#ffadc7}
+.warInspect{flex-direction:column;justify-content:center;width:100%;gap:.08rem;margin:.06rem 0 .22rem;
+  font:italic 700 .98rem/1.08 Show,sans-serif;letter-spacing:-.025em}
+.warInspect span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.warInspect .guildCrest{width:3.15rem}
+.clanVersus{display:flex;align-items:center;gap:.37rem;font:italic 700 1.07rem/1.18 Show,sans-serif;color:var(--gold)}
+.clanVersus:before,.clanVersus:after{content:'';height:1px;flex:1;background:#f8d2ff59}
+.warTicket{margin-top:.38rem;padding:.35rem .18rem;border-radius:.5rem;font-weight:700;background:#120b32ae;color:#ffec9f;font-size:1rem}
+.warTicket small b{color:var(--mint);font-variant-numeric:tabular-nums}
+.warBoard{flex:1;min-height:0;display:flex;flex-direction:column;padding:.23rem .42rem .46rem;gap:.32rem}
+.fieldSwitch{justify-content:space-between}
+.fieldSwitch .tabs{width:52%;background:#1e103db3;border-radius:2rem;padding:.19rem}
+.fieldSwitch .tabs button{padding:.46rem .18rem;font:700 1.02rem/1.12 Cond,sans-serif;letter-spacing:0;border-radius:2rem}
+.fieldSwitch .tabs button.active{background:linear-gradient(#4adcdd,#0b829e);box-shadow:inset 0 .1rem #b4ffee,0 .1rem .16rem #181532}
+.fieldSwitch>b{font-size:.99rem;color:#ffe47d;text-align:right;padding-right:.24rem}
+.defGrid{display:grid;flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr));gap:.38rem}
+.defRow{display:grid;grid-template-columns:1.45rem repeat(5,minmax(0,1fr));align-items:stretch;gap:.34rem}
+.defRow>b{display:grid;place-items:center;font-size:.98rem;color:#e7ccff}
+.warCell{min-width:0;overflow:hidden;padding:.22rem .24rem;gap:.32rem;position:relative;border-radius:.52rem;
+  background:linear-gradient(128deg,#573985,#352052);border:.09rem solid #e4c8ff56;
+  box-shadow:inset 0 .11rem #f1bcff29,0 .14rem .14rem #0d06254d;text-align:left}
+.warCell .portrait{width:min(2.15rem,3.74vw);border:1px solid #ddd6ffab;border-radius:.39rem;background:linear-gradient(120deg,#719ddf,#39226e)}
+.warCell span{min-width:0;flex:1}
+.warCell span b{font-size:clamp(.85rem,1.54vw,1.04rem);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block}
+.warCell small{font-size:.88rem;color:#ffe690;white-space:nowrap}
+.warCell small .ico{width:.88rem;height:.88rem}
+.warCell>i:last-child{position:absolute;bottom:0;left:0;height:.18rem;background:#6bffcb}
+.warCell.mine{background:linear-gradient(118deg,#775897,#97511d);box-shadow:inset 0 0 0 .1rem #ffda69,0 0 .42rem #fead476b;border-color:#ffec98}
+.defRow.active>b{color:#83ffdf}
+.defRow.active .warCell:not(.out){background:linear-gradient(133deg,#226885,#29215d);border-color:#73ffda;box-shadow:inset 0 .1rem .24rem #72fff340,0 0 .35rem #84ffe733}
+.defRow.sealed .warCell{background:linear-gradient(125deg,#302757,#21173f);color:#c7bcdb}
+.defRow.sealed .portrait{filter:saturate(.4) brightness(.7)}
+.defRow.sealed .warCell>i:last-child{background:#7d7ab5}
+.defRow.sealed small{color:#c0b3d7}
+.warCell.out{background:#100d2a96;border-color:#89759e55;color:#bfb2cf}
+.warCell.out .portrait{filter:grayscale(1) brightness(.55)}
+.warCell.out small{color:var(--mint);font-size:.78rem;font-weight:700}
+.warRest{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:.43rem;flex:1;text-align:center}
+.warRest>*{flex:none}
+.warFinish{font:italic 700 1.19rem Show,sans-serif;color:#ffed9d}
+.warRest>small:first-of-type{letter-spacing:.22em;color:#c6e8ff}
+.nextGuild{background:linear-gradient(100deg,#39267877,#5d3e96aa,#3523647a);width:94%;
+  padding:.6rem 1rem;border-radius:.8rem;border:1px solid #cea4ff75;justify-content:center;gap:1.32rem}
+.nextGuild h2{margin-bottom:.37rem;font-size:1.4rem}
+.nextGuild .guildCrest{width:4.8rem}
+.nextGuild small{margin-top:.35rem}
+.warEvents .scroll{flex:1}
+.warEvent{padding:.54rem .76rem}
+.warEvent .flex>b{font-size:.88rem;text-transform:uppercase;margin-right:.32rem}
+.warEvent .guildLink{color:#fff2c4}
+.warHitStats{text-align:right}
+.warHitStats strong{color:#92ffec}
+.dialog:has(.warRules){width:min(43rem,95vw)}
+.dialogbody:has(.warRules){padding:.5rem .9rem}
+.phasePath{font-size:1rem;color:#acffef;margin:.1rem 0 .45rem}
+.warRules table{width:100%;border-collapse:collapse;text-align:center;background:#1d103a99;white-space:nowrap}
+.warRules th,.warRules td{font-size:.98rem;padding:.14rem .19rem;font-variant-numeric:tabular-nums}
+.warRules thead{color:#f5deff;background:#150d37}
+.warRules tr:nth-child(even) td,.warRules tbody th{border-bottom:1px solid #cfb2ff63}
+.warRules tbody th{color:#ffea9c}
+.warCurrent{background:#7260bd64}
+.warRules li{padding:.23rem 0}
+.warRules ol{padding-left:1.4rem}
+.warClose .warRibbon .guildCrest{width:3.58rem}
+.warClose .prizeCard{height:8.42rem}
+.warClose .prizeHead h2{color:#fff7c7}
+.warClose .warRibbon strong{color:#8dffe7}
+.warClose .warRibbon .guildCrest{animation:guildShine .89s ease-out both}
+@keyframes guildShine{from{opacity:0;transform:rotate(-25deg) scale(.32)}70%{transform:rotate(5deg) scale(1.15);filter:brightness(1.65)}}
+@media(max-aspect-ratio:19/10){
+  :is(.clan,.browse,.leaders,.warLog) header{gap:.45rem}
+  :is(.clan,.browse,.leaders,.warLog) header .small{font-size:.9rem;padding:.21rem .6rem}
+  :is(.clan,.browse,.leaders) h1{font-size:1.29rem}
+  .guildSide,.warSide{width:11.5rem}
+  .warSide .guildRank{font-size:.76rem;padding:.21rem .3rem}
+  .warClock{font-size:1rem;gap:.31rem;padding:.36rem .54rem}
+  .guildMember{gap:.43rem;padding:.39rem .51rem}
+  .warCell{flex-direction:column;gap:.05rem;justify-content:center;padding:.09rem .13rem .2rem}
+  .warCell .portrait{width:1.64rem}
+  .warCell span{flex:none;width:100%;text-align:center}
+  .warCell span b{font-size:.83rem;line-height:.98}
+  .warCell small{font-size:.73rem;line-height:1.05}
+  .defGrid{gap:.28rem}
+  .defRow{gap:.26rem;grid-template-columns:1.17rem repeat(5,minmax(0,1fr))}
+  .boardTools{gap:.4rem}
+}
+@media(prefers-reduced-motion:reduce){.warClose .warRibbon .guildCrest{animation:none}}
+
