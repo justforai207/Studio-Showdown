@@ -24,6 +24,13 @@ function toast(s){
   clearTimeout(timer);timer=setTimeout(()=>el.classList.remove('show'),2200);
 }
 function popup(title,body,closable=true){
+  // Keep the existing guide in sync without changing shop or chest code.
+  if(title==='Field guide'){
+    body=body.replace('Three-star clears unlock quick fights.',
+      'Normal costs 3 stamina. Next opens your lineup. Three stars unlock Raid for the same cost as Battle. Every win rolls 2–4 badges from the displayed pool.')
+      .replace('including quick fights. Each stage gets three attempts at 00:00 UTC and one optional 10-diamond refresh per day after the three are used.',
+      'including raids. Each Elite stage has three shared attempts per day, resetting at 00:00 UTC.');
+  }
   if(body.includes('class="loot"')&&battlePrizes(title,body))return;
   modal.innerHTML=`<div class="veil"><article class="dialog"><div class="row"><h2>${title}</h2>${closable?btn(icon('close'),'close','round'):''}</div><div class="dialogbody scroll">${body}</div></article></div>`;
 }
@@ -59,7 +66,7 @@ function render(keep=false){
     const c=app.querySelector('.city');
     c.scrollLeft=cityScroll;c.onscroll=()=>cityScroll=c.scrollLeft;
   }
-  if(V.page==='map')centerStage();
+  if(V.page==='map'){markEliteNodes();centerStage()}
   if(V.page==='arena'&&V.tab===0&&!y)app.querySelector('.mine')?.scrollIntoView({block:'center'});
   refreshClocks();
 }
@@ -75,6 +82,7 @@ function refreshClocks(){
   document.querySelectorAll('[data-until]').forEach(e=>e.textContent=clockText(+e.dataset.until-now));
   const el=document.querySelector('#stam');if(el)el.textContent=G.stamina+'/'+staminaCap(G);
   if(V.page==='home'&&app.classList.contains('home'))refreshPips();
+  updateCampaignControls();
   checkSettlements();
   const cache=document.querySelector('#cacheState');
   if(cache)cache.textContent=navigator.serviceWorker?.controller||document.body.dataset.offline==='ready'?'Offline ready':location.protocol==='file:'?'File preview · use Pages for offline install':document.body.dataset.offline==='failed'?'Cache unavailable':'Installing offline files…';
@@ -319,5 +327,217 @@ function checkSettlements(){
   }
 }
 window.addEventListener('pagehide',checkSettlements);
+
+// Campaign navigation: map → intel → squad. Neither preview spends stamina.
+// Every route uses the same stage index and difficulty until the player leaves it.
+function campaignHeader(center){
+  return `<header class="cpHead">${btn(icon('back'),'back','round')}${center}${btn(icon('menu'),'menu','round')}</header>`;
+}
+function campaignRemaining(m){
+  return m.elite?`<span class="cpRemaining">${attemptsLeft(G,m.n)}/${ELITE_LIMIT} Remaining</span>`:'Unlimited runs';
+}
+function cpCost(m){return `<span class="cpPrice">${item(31)}${costOf(m)}</span>`}
+function campaignStars(n){
+  return `<span class="cpMastery" aria-label="${n} of 3 stars">${[0,1,2].map(i=>`<i class="${i<n?'lit':''}">★</i>`).join('')}</span>`;
+}
+// Crop only the small preview, using the existing full-body enemy atlas.
+// Each entry gives the horizontal and vertical offset (%) and zoom by foe ID.
+const cpFoeCrops=[
+  [-51,-39,1.65],[0,-20,1.45],[-7,-41,1.45],[-16,-17,1.47],[-16,-65,1.65],
+  [-26,0,1.65],[-26,-8,1.61],[-40,-12,1.8],[0,-14,1.35],[0,-20,1.62],
+  [-15,0,1.72],[-48,0,1.75],[-18,-7,1.47],[0,-2,1.57],[-16,-35,1.58]
+];
+function scoutTile(u,index){
+  const art=u.foe==null?avatar(u.id):sprite('foe',u.foe,'cpFoe');
+  const [x,y,zoom]=cpFoeCrops[u.foe]||[0,0,1];
+  const detail=`${u.name} · Level ${u.level} · ${TIERS[u.rank]} · ${u.stars} stars`;
+  return `<button class="cpScout" style="--edge:${COLORS[u.rank]}" data-do="scout:${index}" aria-label="${detail}">
+    <span class="cpPortrait" style="--crop:translate(${x}%,${y}%) scale(${zoom})">${art}<b>${u.level}</b><em>${stars(u.stars)}</em>
+      ${u.boss?'<small>BOSS</small>':''}</span></button>`;
+}
+function cpBadgeTile(id){
+  const grade=CAMPAIGN_GRADES[dropGrade(id)];
+  return `<button class="cpPoolItem" aria-label="${BADGES[id]} · ${grade}" data-do="stageLoot">
+    ${badgeSprite(id)}<small style="color:${badgeColour(id)}">${grade}</small></button>`;
+}
+function cpFocusTile(m,loot){
+  if(!m.elite&&!loot.bossShards)return '';
+  const h=CAST[shardAt(m.n)];
+  return `<button class="cpFocus" data-do="stageLoot" aria-label="${h.name} shards">
+    <span>${avatar(h.id)}${shardGem}</span><small>${m.elite?'1–2 shards':'×'+loot.bossShards+' once'}</small></button>`;
+}
+function intelScreen(){
+  const m=V.m,n=m.n,ch=chapterOf(n),score=G[gridKey(m)][n];
+  const {foes,power,loot}=campaignIntel(G,m),open=unlocked(G,n,m.elite);
+  const note=m.elite?'Focused hero · '+CAST[shardAt(n)].name:
+    loot.bossShards?'First clear · '+CAST[shardAt(n)].name+' ×'+loot.bossShards:
+    score===3?'Raid available':'Earn 3 stars to raid';
+  const sub=m.elite?'Elite':'Normal';
+  const next=!open&&m.elite?pill('Go to Normal '+icon('next'),'cpNormal','cpGo'):
+    pill('Next '+cpCost(m),'cpNext','cpGo green',!open||!!canPlay(G,m));
+  return campaignHeader(money())+`<section class="cpIntel">
+    <div class="cpHeading">
+      <div><div class="cpChapter"><b class="${m.elite?'eliteTag':''}">${sub}</b> ${nodeName(n)} <i></i> ${CHAPTERS[ch]}</div>
+        <h1>${CAMPAIGN_TITLES[n]}</h1></div>
+      ${campaignStars(score)}
+    </div>
+    <p class="cpStory">${STORIES[ch]}</p>
+    <div class="cpBand">
+      <div class="cpRowLabel">Enemies<small>Wave 3 / 3</small></div>
+      <div class="cpTray"><div class="cpRowArt">${foes.map(scoutTile).join('')}</div>
+        <div class="cpTotal">Enemy power<strong>${num(power)}</strong></div></div>
+    </div>
+    <div class="cpBand">
+      <div class="cpRowLabel">Loot<small>Possible drops</small></div>
+      <div class="cpTray"><div class="cpRowArt">${loot.pool.map(cpBadgeTile).join('')}${cpFocusTile(m,loot)}</div>
+        <button data-do="stageLoot" class="cpTotal cpOdds"><strong>2–4 badges</strong>All rewards ${icon('next')}</button></div>
+    </div>
+    <footer class="cpIntelFoot">
+      <div class="cpLimits"><div>${campaignRemaining(m)}${m.elite?' · Resets in '+clock():''}</div>
+        <small data-cp-note>${!open?(m.elite?'Clear this stage on Normal first':'Clear the previous Normal stage first'):note}</small></div>
+      ${next}
+    </footer>
+  </section>`;
+}
+function scoutDetails(index){
+  if(V.page!=='intel')return;
+  const u=campaignIntel(G,V.m).foes[index];if(!u)return;
+  popup(u.name,`<div class="cpDetails"><div>${u.foe==null?avatar(u.id,true):sprite('foe',u.foe)}</div>
+    <section><h3>${u.boss?'Boss · ':''}${u.role} <em>${stars(u.stars)}</em></h3>
+    <p>Level ${u.level} · <b style="color:${COLORS[u.rank]}">${TIERS[u.rank]}</b> · Power ${num(u.power)}</p>
+    <div class="statGrid">${['hp','atk','def','spd'].map(k=>`<div>${k.toUpperCase()} <b>${num(Math.round(u[k]))}</b></div>`).join('')}</div>
+    <small>Final wave · ${u.moves.filter((_,i)=>i===0||i===2||i===1&&u.rank).join(' · ')}</small></section></div>`);
+}
+function stageLootDetails(){
+  if(V.page!=='intel')return;
+  const m=V.m,d=campaignLoot(G,m.n,m.elite),id=shardAt(m.n);
+  const extra=m.elite?' · 2 skill tokens'+(d.first?' · 10 diamonds':''):'';
+  popup('Rewards · '+nodeName(m.n),`<section class="cpLootDetails">
+    <p>Win 2–4 badges. Each draw has a 1 in ${d.pool.length} chance for each badge. Repeats count.</p>
+    <div class="cpLootGrid">${d.pool.map(b=>`<div>${badgeSprite(b)}<div>${BADGES[b]}<small style="color:${badgeColour(b)}">${CAMPAIGN_GRADES[dropGrade(b)]} · ${num(badgeCount(G,b))} owned</small></div></div>`).join('')}</div>
+    ${m.elite||d.bossShards?`<div class="cpDropHero">${avatar(id)}${shardGem} ${CAST[id].name} · ${m.elite?'1–2 shards per win':d.bossShards+' shards on first clear'}</div>`:''}
+    <p>${item(29)} ${num(d.coins)} coins &nbsp; ${item(24+d.cell)} ${CELLS[d.cell]} ×1${extra}</p>
+    <small>+${d.xp} profile XP · +${d.hxp} XP per selected hero</small></section>`);
+}
+
+function campaignSquad(){
+  const {m,squad}=V,team=arrange(squad.map(i=>stats(G.heroes[i]))).reverse();
+  const ready=campaignSquadReady(G,squad),mastered=G[gridKey(m)][m.n]===3;
+  const header=`<h1>Choose your heroes!</h1>`;
+  const bench=G.heroes.filter(h=>h.stars).map(h=>heroCard(h,'pick:'+h.id,squad.includes(h.id)?'picked':'')).join('');
+  return campaignHeader(header)+`<div class="cpContext">
+    <span>${m.elite?'Elite':'Normal'} ${nodeName(m.n)} · ${CAMPAIGN_TITLES[m.n]}</span>
+    <span>${campaignRemaining(m)}</span>${currency(31,`<span id="stam">${G.stamina}/${staminaCap(G)}</span>`,'stamina')}
+  </div>
+  <section class="cpLineup">
+    ${team.map(c=>`<button class="cpActor" data-do="pick:${c.id}" aria-label="Remove ${c.name}">${avatar(c.id,true)}<small>${c.name}</small></button>`).join('')}
+    ${Array.from({length:5-team.length},()=>'<div class="cpVacant" aria-hidden="true">+</div>').join('')}
+  </section>
+  <div class="cpSquadBar">
+    ${pill('Best five','best','small dark')}${pill('Clear','clear','small pinkBtn',!team.length)}
+    <div class="cpPower">Team power <b>${num(teamPower(team))}</b>
+      <small data-cp-note>${!ready?'Select five heroes':!mastered?'Earn 3 stars to raid':'Raid available'}</small></div>
+    ${pill((mastered?'':icon('lock'))+' Raid '+cpCost(m),'raidStage','green cpDeploy cpRaid',!canRaidCampaign(G,m,squad))}
+    ${pill('Battle '+cpCost(m),'fight','green cpDeploy',!ready||!!canPlay(G,m))}
+  </div>
+  <div class="bench cpBench">${bench}</div>`;
+}
+
+function enterIntel(n){
+  if(V.page!=='map'||!Number.isInteger(n)||n<0||n>=campaignPools.length)return;
+  const elite=!!V.elite;
+  V.focus=n;V.ch=chapterOf(n);
+  go('intel',{elite,m:{type:'campaign',n,elite}});
+}
+function enterSquad(){
+  if(V.page!=='intel'||modal.firstChild)return;
+  const m=V.m,why=canPlay(G,m);
+  if(why)return toast(why);
+  go('squad',{m:{...m},elite:m.elite,squad:G.party.slice()});
+}
+function raidStage(){
+  if(V.page!=='squad'||V.m.type!=='campaign'||!app.classList.contains('squad'))return;
+  if(fanfare||modal.firstChild&&!modal.querySelector('.prizeStage.banked'))return;
+  const {m,squad}=V,before=walletSnapshot();
+  const drops=raidCampaign(G,m,squad);
+  if(!drops)return toast(canPlay(G,m)||'Raid requires three stars and five heroes');
+  closePopup();update();
+  const again=canRaidCampaign(G,m,squad);
+  const actions=again?pill('Raid again '+cpCost(m),'raidStage','green'):
+    pill('Stage info','backToIntel','dark');
+  showPrizes('Raid · '+nodeName(m.n),drops.map(readPrize),{
+    before,quick:true,actions,kicker:m.elite?attemptsLeft(G,m.n)+'/'+ELITE_LIMIT+' remaining':'Instant clear'
+  });
+}
+function updateCampaignControls(){
+  const intel=V.page==='intel';
+  if(!intel&&!(V.page==='squad'&&V.m.type==='campaign'&&app.classList.contains('squad')))return;
+  const m=V.m,why=canPlay(G,m),note=app.querySelector('[data-cp-note]');
+  if(!note)return;
+  if(!note.dataset.hint)note.dataset.hint=note.textContent;
+  note.textContent=unlocked(G,m.n,m.elite)&&why?why:note.dataset.hint;
+  const next=app.querySelector('[data-do="cpNext"]');
+  if(next)next.disabled=!!why;
+  if(!intel){
+    app.querySelector('[data-do="fight"]').disabled=!!why||!campaignSquadReady(G,V.squad);
+    app.querySelector('[data-do="raidStage"]').disabled=!canRaidCampaign(G,m,V.squad);
+  }
+  if(m.elite){
+    const counter=app.querySelector('.cpRemaining');
+    if(counter)counter.textContent=attemptsLeft(G,m.n)+'/'+ELITE_LIMIT+' Remaining';
+    const reset=app.querySelector('.cpLimits .timer');
+    if(reset&&Number(reset.dataset.until)!==(G.day+1)*86400000){
+      reset.dataset.until=(G.day+1)*86400000;
+      reset.textContent=clockText(+reset.dataset.until-Date.now());
+    }
+  }
+}
+function markEliteNodes(){
+  if(!V.elite)return;
+  app.querySelectorAll('.node').forEach(node=>{
+    const n=Number(node.dataset.do.split(':')[1]),count=attemptsLeft(G,n);
+    node.querySelector('small').innerHTML=`${nodeName(n)}<b>${count}/${ELITE_LIMIT} Remaining</b>`;
+    node.classList.toggle('spentNode',count===0);
+  });
+}
+
+// The document listeners in the legacy map finish first. At the window
+// phase install the Campaign-only routes, retaining every other squad mode.
+function installCampaign(){
+  const otherSquad=views.squad,otherFight=A.fight,otherAdvance=A.advance;
+  views.intel=intelScreen;
+  views.squad=()=>V.m.type==='campaign'?campaignSquad():otherSquad();
+  A.stage=n=>enterIntel(+n);
+  A.cpNext=enterSquad;
+  A.scout=i=>scoutDetails(+i);
+  A.stageLoot=stageLootDetails;
+  A.cpNormal=()=>{
+    if(V.page!=='intel'||!V.m.elite)return;
+    const n=V.m.n;
+    V=stack.pop();V.elite=false;V.focus=n;V.ch=chapterOf(n);render();
+    enterIntel(n);
+  };
+  A.raidStage=raidStage;
+  A.backToIntel=()=>{closePopup();back()};
+  // Remove the old map shortcut and the optional paid reset. Raids and
+  // battles both spend an attempt through the same canPlay/spendAttempt gate.
+  delete A.askRefill;delete A.refillElite;delete A.quick;
+  A.fight=()=>{
+    if(V.page!=='squad'||!app.classList.contains('squad')||modal.firstChild)return;
+    if(V.m.type==='campaign'&&!campaignSquadReady(G,V.squad))return;
+    otherFight();
+  };
+  A.advance=()=>{
+    if(V.m?.type!=='campaign')return otherAdvance();
+    const n=V.m.n+1;
+    if(n>=campaignPools.length||!unlocked(G,n,V.m.elite))return;
+    // Pop the finished squad and replace its summary, including chapter
+    // boundaries. Back always returns to the right map node.
+    closePopup();V=stack.pop();
+    if(V.page==='intel')V=stack.pop();
+    enterIntel(n);
+  };
+}
+window.addEventListener('DOMContentLoaded',installCampaign,{once:true});
 
 

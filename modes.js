@@ -17,45 +17,92 @@ const DOCKS=['Cargo Barge','Bullion Ferry','Script Ship'];
 const chapterOf=n=>Math.floor(n/15);
 const nodeName=n=>(chapterOf(n)+1)+'–'+(n%15+1);
 // Keep the original stage-to-hero permutation. No rotation or random focus.
-const ELITE_LIMIT=3, ELITE_COST=12, REFILL_COST=10, BOSS_SHARDS=3;
+const NORMAL_COST=3, ELITE_COST=12, ELITE_LIMIT=3, BOSS_SHARDS=3;
 const ELITE_FOCUS=Array.from({length:105},(_,n)=>(n*17+1)%60);
 const shardAt=n=>ELITE_FOCUS[n];
 const ELITE_SOURCES=CAST.map(c=>ELITE_FOCUS.flatMap((id,n)=>id===c.id?[n]:[]));
 const shardStages=id=>ELITE_SOURCES[id];
 const shardStage=id=>shardStages(id)[0];
 const chapterBoss=n=>n%15===14;
-const attemptsLeft=(g,n)=>Math.max(0,ELITE_LIMIT-g.attempts[n]);
-const refillUsed=(g,n)=>!!g.daily['eliteRefill'+n];
-function refillElite(g,n){
-  // The normal daily reset clears both attempts and the daily quest bag.
-  if(!Number.isInteger(n)||!unlocked(g,n,true)||attemptsLeft(g,n)!==0||
-     refillUsed(g,n)||g.gems<REFILL_COST)return false;
-  g.gems-=REFILL_COST;
-  g.daily['eliteRefill'+n]=1;
-  g.attempts[n]=0;
-  return true;
-}
+
+// Old paid refills were possible only after three plays. Their daily markers
+// expire with the normal UTC reset. Never charge for a fourth Elite attempt.
+const attemptsLeft=(g,n)=>g.daily?.['eliteRefill'+n]?0:Math.max(0,ELITE_LIMIT-g.attempts[n]);
+const refillElite=()=>false;
+
+const CAMPAIGN_TITLES=[
+  'The First Spark','Lantern Bridge','The Hollow Oak','Bramble Lane','Ashfall Mill',
+  'Glowcap Grove','The Lost Reel','Foxfire Ford','Glasswing Glade','The Old Watchtower',
+  'Coal Cart Run','Cinder Steps','The Ember Gate','Firelight Pass','The Cinder Throne',
+  'Static at Dawn','Cable Crossing','Radio Row','The Night Express','Platform Zero',
+  'Tin Roof Chase','The Relay Station','Antenna Alley','Skyline Switch','The Clockworks',
+  'The Newsroom','Uplink Plaza','Live on Air','Tower Ascent','The Broadcast Deck',
+  'Saltwind Pier','The Breakwater','Pelican Point','Glasswater Bay','The Sunken Set',
+  'Anchor Alley','Moonlit Marina','Gullwing Cliffs','The Tide Pools','The Coral Maze',
+  'A Rising Tide','The Ship Graveyard','Lighthouse Bluff','Into the Undertow','The Last Reef',
+  'Through the Turnstiles','Marquee Mile','The Prop House','Wardrobe Run','The Soundstage',
+  'Lighting Rig','Dolly Track Dash','The Empty Lot','The Stunt Ramp','Blackout Boulevard',
+  'Behind the Flats','Spotlight Chase','The Control Room','Flare Corridor','The Solar Chamber',
+  'The Castle Road','Gargoyle Gate','Whispering Court','The Hall of Masks','Ghostlight Gallery',
+  'Velvet Staircase','The Chiming Hall','Cellar Shadows','The Secret Passage','The Silver Vault',
+  'An Empty Ballroom','The Lost Library','A Bell at Midnight','The Cutting Room','The Last Splice',
+  'Split Screen','Backlot Breach','Two Skies','The Mirror Lot','Crossed Signals',
+  'The Broken Frame','The Long Take','Lights in Reverse','Double Exposure','Collision Course',
+  'The Rift Bridge','Parallel Tracks','Falling Scenery','Unstable Ground','The Breach Engine',
+  'Opening Night','The Red Carpet','Flashbulb Alley','The Press Line','The Grand Lobby',
+  'Balcony Seats','Behind the Curtain','Encore Avenue','The House Lights','The Final Trailer',
+  'The Director’s Chair','Reel Change','The Last Cue','Curtain Call','The World Premiere'
+];
+
+// Campaign grades subdivide the existing Green and Blue art sets. All grants
+// retain the same 48 permanent IDs, inventory colours and recipe ingredients.
+const CAMPAIGN_GRADES=['Grey','Green','Green +1','Blue','Blue +1','Blue +2','Purple'];
+const dropGrade=id=>id<12?0:id<18?1:id<24?2:id<28?3:id<32?4:id<36?5:6;
+
+// One stable pool per node, shared by Normal and Elite. Every row is five
+// consecutive stages. Only the victory transaction draws random quantities.
+const campaignPools=[
+  // Chapter 1
+  [2,8,11], [0,1,5,12], [3,9,15], [4,6,7,13], [5,10,16],
+  [1,9,11], [2,3,6,14], [0,10,17], [4,7,8,16], [5,11,15],
+  [0,2,9], [1,7,10,14], [3,8,12], [0,6,9,17], [4,11,14],
+  // Chapter 2
+  [8,13,15], [7,12,17,21], [14,16,23], [10,13,15,20], [12,17,18,22],
+  [1,13,16], [3,14,15,19], [12,13,23], [6,16,17,21], [14,15,18,20],
+  [2,12,13], [11,16,17,22], [14,17,19], [9,12,15,21], [13,16,20,22],
+  // Chapter 3
+  [14,17,23], [12,18,19,25], [20,21,27], [15,22,23,26], [18,19,24,25],
+  [13,14,21], [16,19,20,26], [18,23,27], [14,21,22,24], [20,23,25,26],
+  [13,17,19], [16,18,21,24], [20,22,27], [12,19,23,26], [21,22,25,27],
+  // Chapter 4
+  [18,24,26], [19,24,27,29], [25,26,31], [23,24,28,30], [27,29,30],
+  [22,25,26], [23,24,27,31], [25,27,28], [18,26,28,29], [24,30,31],
+  [20,24,25], [19,26,27,28], [26,27,30], [21,25,29,31], [24,28,29],
+  // Chapter 5
+  [26,30,31], [25,29,30,32], [28,31,35], [27,31,33,34], [28,30,32,36],
+  [26,29,31], [25,28,30,33], [28,31,34], [24,29,32,35], [29,30,33,43],
+  [27,28,31], [25,28,29,34], [30,31,35], [24,31,32,33], [29,30,34,40],
+  // Chapter 6
+  [28,33,35], [31,32,34,47], [30,35,46], [33,34,39,45], [32,41,44],
+  [29,33,35], [30,34,35,42], [28,32,38], [32,33,37,39], [35,45,47],
+  [29,34,35], [28,32,34,43], [31,33,46], [32,35,40,41], [34,36,44],
+  // Chapter 7
+  [33,38,42], [35,37,40,46], [43,44,45], [33,36,41,47], [37,38,40,42],
+  [32,39,46], [34,36,41,43], [37,44,47], [35,38,39,47], [36,40,42,45],
+  [33,44,46], [34,37,38,39], [41,42,43], [32,44,45,46], [36,39,40,47],
+];
+const badgePool=n=>campaignPools[n];
+// Map thumbnail only. Both the Badge Book and the forge index every slot.
+const badgeAt=n=>badgePool(n)[n%badgePool(n).length];
+const badgeStages=BADGES.map((_,id)=>campaignPools.flatMap((pool,n)=>pool.includes(id)?[n]:[]));
 function campaignLoot(g,n,elite){
   const first=!g[elite?'elite':'normal'][n];
-  return {first,badge:badgeAt(n),parts:stageQuantity(n,first,elite),
+  return {first,pool:badgePool(n),
     coins:200+15*n+(first?250:0),cell:Math.min(4,Math.floor(n/22)),
     xp:30+Math.floor(n*.85)+(first?30:0),hxp:44+10*n,
     bossShards:!elite&&first&&chapterBoss(n)?BOSS_SHARDS:0};
 }
-// First appearance by chapter: Grey, Green, Blue, mixed, Purple, mixed, mixed.
-// Every prop has at least two permanent farm locations on both difficulties.
-const campaignBadges=[
-   0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11, 0, 4, 8,
-  12,13,14,15,16,17,18,19,20,21,22,23,12,16,20,
-  24,25,26,27,28,29,30,31,32,33,34,35,24,28,32,
-   1,13,25, 2,14,26, 3,15,27, 5,17,29, 6,18,30,
-  36,37,38,39,40,41,42,43,44,45,46,47,36,40,44,
-   7,19,31,37, 9,21,33,38,10,22,34,39,11,23,35,
-  41, 0,12,24,42,43, 4,16,28,45,46, 8,20,32,47
-];
-const badgeAt=n=>campaignBadges[n];
-const badgeStages=Array.from({length:48},(_,id)=>campaignBadges.flatMap((v,n)=>v===id?[n]:[]));
-const stageQuantity=(n,first,elite)=>(badgeTier(badgeAt(n))>=2?3:2)+(first?2:0)+(elite?2:0);
+
 function dockBand(level){return level<20?0:level<35?1:level<50?2:3}
 function activityBadge(g,m){
   const band=dockBand(g.level);
@@ -70,7 +117,7 @@ function activityBadge(g,m){
   }
 }
 const gridKey=m=>m.elite?'elite':'normal';
-const costOf=m=>m.type==='campaign'?(m.elite?ELITE_COST:6):0;
+const costOf=m=>m.type==='campaign'?(m.elite?ELITE_COST:NORMAL_COST):0;
 function unlocked(g,n,elite){
   return Number.isInteger(n)&&n>=0&&n<105&&(elite?g.normal[n]>0:!n||g.normal[n-1]>0);
 }
@@ -88,7 +135,21 @@ function enemy(id,d,boss=false){
     def:Math.round((boss?9:4)+d*.19),spd:78+(id*7%22)+Math.min(12,d*.11),
     effects:['basic',move,['quake','nova','drain','freeze','plague'][id%5]],moves:['Strike',move,'Overdrive']};
 }
-function stageWaves(n,elite=false){
+// The preview and battle share the exact same lineup. Difficulty determines
+// the displayed level and stars. Rank zero still gates the second skill.
+// Use the hero power weights with level-one enemy skills (no skill upgrades).
+function scoutEnemy(unit,d,ch,elite){
+  const level=Math.max(1,Math.min(100,Math.round(d)));
+  const rank=unit.rank?Math.min(5,1+Math.floor((ch+(elite?1:0)+(unit.boss?1:0))/1.6)):0;
+  const stars=Math.min(5,1+Math.floor((ch+(elite?1:0))/2)+(unit.boss?1:0));
+  const power=Math.round(unit.hp+unit.atk*5+unit.def*3+unit.spd*.6+(rank?6:4));
+  return {...unit,level,rank,stars,power};
+}
+function campaignIntel(g,m){
+  const waves=wavesFor(g,m),foes=arrange(waves[waves.length-1]);
+  return {foes,power:teamPower(foes),loot:campaignLoot(g,m.n,m.elite)};
+}
+function stageWaves(n,elite=false,scout=true){
   const ch=chapterOf(n),d=(n+1)*(elite?1.19:1)+(elite?6:0);
   const boss=BOSS_IDS[ch];
   return Array.from({length:3},(_,wave)=>{
@@ -107,18 +168,18 @@ function stageWaves(n,elite=false){
       guest(2,(n+wave*21)%50);
     }
     if(n===104)pack[1]=enemy([10,13,14][wave],d,true);
-    return pack;
+    return scout?pack.map(u=>scoutEnemy(u,d,ch,elite)):pack;
   });
 }
 function wavesFor(g,m){
   const n=m.n;
   if(m.type==='arena'||m.type==='war')return [squadOf(g,n)];
-  if(m.type==='tower')return stageWaves(Math.min(104,Math.floor(n*1.76)),n>=50);
+  if(m.type==='tower')return stageWaves(Math.min(104,Math.floor(n*1.76)),n>=50,false);
   if(m.type==='raid'){
     const boss=enemy(n,g.level*1.24,true);boss.hp*=3;
     return [[boss,...Array.from({length:4},(_,i)=>enemy((n+i)%5,g.level))]];
   }
-  if(m.type==='docks')return [stageWaves(Math.min(g.level,80))[n]];
+  if(m.type==='docks')return [stageWaves(Math.min(g.level,80),false,false)[n]];
   return stageWaves(n,m.elite);
 }
 function canPlay(g,m){
@@ -126,7 +187,7 @@ function canPlay(g,m){
   switch(m.type){
     case 'campaign':
       if(!unlocked(g,m.n,m.elite))return m.elite?'Clear this stage on Normal first':'Clear the previous Normal stage first';
-      if(m.elite&&!attemptsLeft(g,m.n))return 'No attempts left · Check the Elite stage';
+      if(m.elite&&!attemptsLeft(g,m.n))return 'No attempts left · Resets at 00:00 UTC';
       break;
     case 'tower':if(g.level<20||m.n!==g.floor||m.n>=60)return 'Tower unavailable';break;
     case 'raid':if(g.raids>=3)return 'Daily limit reached';break;
@@ -176,7 +237,7 @@ function reward(g,m,party,stars){
       ({coins,xp,hxp,cell}=drop);
       if(!m.elite)tokens=0;
       if(m.elite&&drop.first){g.gems+=10;out.push('10 diamonds')}
-      out.push(addBadges(g,drop.badge,drop.parts));
+      out.push(...grantCampaignBadges(g,drop.pool));
       const amount=m.elite?1+randomInt(2):drop.bossShards;
       if(amount){
         const id=shardAt(n);

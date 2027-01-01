@@ -29,6 +29,31 @@ function addBadges(g,id,n){
   bag[index]+=n;
   return n+' '+badgeName(id);
 }
+
+// Draw with replacement. Combine repeated hits before writing stacks so the
+// reward screen, totals and inventory all agree on partial and full rolls.
+function grantCampaignBadges(g,pool){
+  const amount=2+randomInt(3),counts=new Map();
+  for(let i=0;i<amount;i++){
+    const id=pool[randomInt(pool.length)];
+    counts.set(id,(counts.get(id)||0)+1);
+  }
+  return Array.from(counts,([id,n])=>addBadges(g,id,n));
+}
+function campaignSquadReady(g,ids){
+  return Array.isArray(ids)&&ids.length===5&&new Set(ids).size===5&&
+    ids.every(id=>Number.isInteger(id)&&g.heroes[id]?.stars>0);
+}
+function canRaidCampaign(g,m,ids){
+  return m.type==='campaign'&&g[gridKey(m)][m.n]===3&&
+    campaignSquadReady(g,ids)&&!canPlay(g,m);
+}
+function raidCampaign(g,m,ids){
+  if(!canRaidCampaign(g,m,ids)||!spendAttempt(g,m))return null;
+  g.party=ids.slice();
+  return reward(g,m,g.party,3);
+}
+
 function canCraftBadge(g,h,s){
   const plan=CAST[h.id]?.recipes[h.rank]?.[s];
   return !!(plan&&h.stars&&!(h.bits&(1<<s))&&plan.every(([id,q])=>badgeCount(g,id)>=q));
