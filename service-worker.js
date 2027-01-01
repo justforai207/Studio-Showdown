@@ -1,6 +1,6 @@
 'use strict';
 // Increment VERSION when publishing changes to the static files.
-const VERSION='1.3.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
+const VERSION='1.4.0', PREFIX='studio-showdown:'+self.registration.scope+':', CACHE=PREFIX+VERSION;
 const FILES=[
   "./",
   "battle-ui.js",
@@ -80,3 +80,5 @@ self.addEventListener('message',e=>{
     }catch{e.ports[0].postMessage('offline')}
   })());
 });
+
+

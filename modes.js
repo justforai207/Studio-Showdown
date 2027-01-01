@@ -16,8 +16,32 @@ const FOES=['Beam Imp','Camerabot','Jelly Jaw','Scarlet Guard','Nightwing','Shad
 const DOCKS=['Cargo Barge','Bullion Ferry','Script Ship'];
 const chapterOf=n=>Math.floor(n/15);
 const nodeName=n=>(chapterOf(n)+1)+'–'+(n%15+1);
-const shardAt=n=>(n*17+1)%60;
-const shardStage=id=>Array.from({length:60},(_,n)=>n).find(n=>shardAt(n)===id);
+// Keep the original stage-to-hero permutation. No rotation or random focus.
+const ELITE_LIMIT=3, ELITE_COST=12, REFILL_COST=10, BOSS_SHARDS=3;
+const ELITE_FOCUS=Array.from({length:105},(_,n)=>(n*17+1)%60);
+const shardAt=n=>ELITE_FOCUS[n];
+const ELITE_SOURCES=CAST.map(c=>ELITE_FOCUS.flatMap((id,n)=>id===c.id?[n]:[]));
+const shardStages=id=>ELITE_SOURCES[id];
+const shardStage=id=>shardStages(id)[0];
+const chapterBoss=n=>n%15===14;
+const attemptsLeft=(g,n)=>Math.max(0,ELITE_LIMIT-g.attempts[n]);
+const refillUsed=(g,n)=>!!g.daily['eliteRefill'+n];
+function refillElite(g,n){
+  // The normal daily reset clears both attempts and the daily quest bag.
+  if(!Number.isInteger(n)||!unlocked(g,n,true)||attemptsLeft(g,n)!==0||
+     refillUsed(g,n)||g.gems<REFILL_COST)return false;
+  g.gems-=REFILL_COST;
+  g.daily['eliteRefill'+n]=1;
+  g.attempts[n]=0;
+  return true;
+}
+function campaignLoot(g,n,elite){
+  const first=!g[elite?'elite':'normal'][n];
+  return {first,badge:badgeAt(n),parts:stageQuantity(n,first,elite),
+    coins:200+15*n+(first?250:0),cell:Math.min(4,Math.floor(n/22)),
+    xp:30+Math.floor(n*.85)+(first?30:0),hxp:44+10*n,
+    bossShards:!elite&&first&&chapterBoss(n)?BOSS_SHARDS:0};
+}
 // First appearance by chapter: Grey, Green, Blue, mixed, Purple, mixed, mixed.
 // Every prop has at least two permanent farm locations on both difficulties.
 const campaignBadges=[
@@ -36,19 +60,19 @@ function dockBand(level){return level<20?0:level<35?1:level<50?2:3}
 function activityBadge(g,m){
   const band=dockBand(g.level);
   switch(m.type){
-    case 'docks':return [rollBadge(band),3+band];
-    case 'arena':return [rollBadge(Math.min(3,g.tier)),2];
-    case 'raid':return [rollBadge(Math.min(3,band+1)),4];
-    case 'war':return [rollBadge(Math.min(3,band+1)),2];
+    case 'docks':return [rollActivityBadge(band),3+band];
+    case 'arena':return [rollActivityBadge(Math.min(3,g.tier)),2];
+    case 'raid':return [rollActivityBadge(Math.min(3,band+1)),4];
+    case 'war':return [rollActivityBadge(Math.min(3,band+1)),2];
     // Each of the first 48 floors features one prop. The summit repeats Purple.
     case 'tower':return [m.n<48?m.n:36+m.n%12,m.n%10===9?6:3];
     default:return null;
   }
 }
 const gridKey=m=>m.elite?'elite':'normal';
-const costOf=m=>m.type==='campaign'?(m.elite?12:6):0;
+const costOf=m=>m.type==='campaign'?(m.elite?ELITE_COST:6):0;
 function unlocked(g,n,elite){
-  return n>=0&&n<105&&(elite?g.normal[n]>0:!n||g.normal[n-1]>0);
+  return Number.isInteger(n)&&n>=0&&n<105&&(elite?g.normal[n]>0:!n||g.normal[n-1]>0);
 }
 function titleFor(m){
   const n=m.n;
@@ -101,8 +125,8 @@ function canPlay(g,m){
   if(g.stamina<costOf(m))return 'Need more stamina';
   switch(m.type){
     case 'campaign':
-      if(!unlocked(g,m.n,m.elite))return 'Clear the previous Normal stage first';
-      if(m.elite&&g.attempts[m.n]>=3)return 'Elite attempts refresh tomorrow';
+      if(!unlocked(g,m.n,m.elite))return m.elite?'Clear this stage on Normal first':'Clear the previous Normal stage first';
+      if(m.elite&&!attemptsLeft(g,m.n))return 'No attempts left · Check the Elite stage';
       break;
     case 'tower':if(g.level<20||m.n!==g.floor||m.n>=60)return 'Tower unavailable';break;
     case 'raid':if(g.raids>=3)return 'Daily limit reached';break;
@@ -113,12 +137,14 @@ function canPlay(g,m){
   return '';
 }
 function spendAttempt(g,m){
+  if(canPlay(g,m))return false;
   g.stamina-=costOf(m);
   if(m.type==='campaign'&&m.elite)g.attempts[m.n]++;
   if(m.type==='docks')g.docks[m.n]++;
   if(m.type==='raid')g.raids++;
   if(m.type==='arena')g.fights++;
   if(m.type==='war')g.wars++;
+  return true;
 }
 function giveProfile(g,xp){
   g.xp+=xp;
@@ -144,15 +170,19 @@ function reward(g,m,party,stars){
   track(g,'wins');
   switch(m.type){
     case 'campaign':{
-      const grid=g[gridKey(m)],first=!grid[n],b=badgeAt(n),s=shardAt(n);
+      const grid=g[gridKey(m)],drop=campaignLoot(g,n,m.elite);
       grid[n]=Math.max(stars,grid[n]);
       track(g,'stages');
-      coins=200+15*n+(first?250:0);xp=30+Math.floor(n*.85)+(first?30:0);hxp=44+10*n;
-      cell=Math.min(4,Math.floor(n/22));
-      if(first){g.gems+=m.elite?10:5;out.push((m.elite?10:5)+' diamonds')}
-      out.push(addBadges(g,b,stageQuantity(n,first,m.elite)));
-      const amount=m.elite?(first?8:4):first?3:1;
-      g.heroes[s].shards+=amount;out.push(amount+' '+CAST[s].name+' shards');
+      ({coins,xp,hxp,cell}=drop);
+      if(!m.elite)tokens=0;
+      if(m.elite&&drop.first){g.gems+=10;out.push('10 diamonds')}
+      out.push(addBadges(g,drop.badge,drop.parts));
+      const amount=m.elite?1+randomInt(2):drop.bossShards;
+      if(amount){
+        const id=shardAt(n);
+        g.heroes[id].shards+=amount;
+        out.push(amount+' '+CAST[id].name+' shards');
+      }
       break;
     }
     case 'tower':g.floor++;cell=Math.min(4,Math.floor(n/12));xp+=n;coins+=n*60;
@@ -165,5 +195,8 @@ function reward(g,m,party,stars){
   if(bonus)out.push(addBadges(g,...bonus));
   giveProfile(g,xp);g.coins+=coins;g.tokens+=tokens;g.cells[cell]+=qty;
   party.forEach(i=>addHeroXP(g.heroes[i],hxp));
+  // Battle XP still advances the director and party independently of drops.
+  if(m.type==='campaign'&&!m.elite)return [...out,coins+' coins',qty+' × '+CELLS[cell]];
   return [...out,coins+' coins',xp+' profile XP',hxp+' XP each',qty+' × '+CELLS[cell],tokens+' skill tokens'];
 }
+

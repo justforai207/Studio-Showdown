@@ -1,14 +1,15 @@
 'use strict';
 function shop(){
-  const f=featured(G);
-  const cards=CHESTS.map((s,i)=>`<div class="panel offer" style="gap:.22rem;padding:.44rem .18rem">
-  <h3 style="font-size:.93rem">${s}</h3>${sprite('item',32+i,'item',3.85)}
-  <div>${[4,6,20,40][i]} shards<small>${i===3?CAST[f].name:'Random hero'}</small></div>
-  ${pill('3 badges · odds','badgeOdds:'+i,'small dark')}
-  ${pill(i?num(CHEST_COST[i])+item(i===1?29:30):G.free?'Free':'Claimed','crate:'+i,'green',!i&&!G.free)}</div>`).join('');
+  const cards=CHESTS.map((s,i)=>`<div class="panel offer chestOffer">
+    <h3>${s}</h3>${sprite('item',32+i,'item',3.85)}
+    <div>${['150–300 coins','400–700 coins','5% hero · 5% coins','1 major prize'][i]}
+      <small>${i<2?'Grey / Green + XP':'Blue / Purple + XP'}</small></div>
+    ${pill('Loot & odds','badgeOdds:'+i,'small dark')}
+    ${pill(i?num(CHEST_COST[i])+item(i===1?29:30):G.free?'Free':'Claimed','crate:'+i,'green',!i&&!G.free)}
+  </div>`).join('');
   const goods=offers(G).map(([label,wallet,cost,fn,art],i)=>((wallet==='medals')===(V.tab===2))?
   `<div class="panel offer">${typeof art==='object'?badgeSprite(art.badge):art<0?avatar(-art-1):item(art)}<strong>${label}</strong>${pill(num(cost)+(wallet==='medals'?' medals':item(wallet==='gems'?30:29)),'buy:'+i)}</div>`:'').join('');
-  return screenHeader('Shop')+`<div class="market">${tabs(['Crates','General','Arena · '+G.medals],V.tab)}<div class="scroll keep"><div class="row"><span>${V.tab===0?'Spotlight · '+CAST[f].name:V.tab===1?'Supplies & badge materials':'Arena medals'}</span>${pill('Badge book','badgeBook:0','small dark')}<span>Daily reset · ${clock()}</span></div>
+  return screenHeader('Shop')+`<div class="market">${tabs(['Crates','General','Arena · '+G.medals],V.tab)}<div class="scroll keep"><div class="row"><span>${V.tab===0?'Chest rewards':V.tab===1?'Supplies & badge materials':'Arena medals'}</span>${pill('Badge book','badgeBook:0','small dark')}<span>Daily reset · ${clock()}</span></div>
     <div class="goods">${V.tab===0?cards:goods}</div></div></div>`;
 }
 function quests(){
@@ -29,7 +30,8 @@ function profile(){
    ${G.news.map(s=>`<div class="panel">${safe(s)}</div>`).join('')}</section></div>`;
 }
 function guide(){
-  popup('Field guide',`<h3>First take</h3><p>Tap Campaign, select 1–1 and fight with your five starters. Three-star clears unlock quick fights. Each stage shows a hero shard and a badge material. Elite unlocks per Normal clear.</p>
+  popup('Field guide',`<h3>First take</h3><p>Tap Campaign, select 1–1 and fight with your five starters. Three-star clears unlock quick fights. Normal drops badges, coins and XP consumables. Each chapter boss also awards 3 shards on its first Normal clear. Clear a stage on Normal to unlock its Elite version.</p>
+   <h3>Hero shards</h3><p>Use Find shards in the hero summary to jump to an Elite stage. Each win yields 1–2 shards for the pictured hero. Each attempt costs 12 stamina, including quick fights. Each stage gets three attempts at 00:00 UTC and one optional 10-diamond refresh per day after the three are used. Gold and Spotlight chests can unlock heroes directly. Tap Loot &amp; odds for the full tables.</p>
    <h3>Battle</h3><p>Your squad attacks automatically. When the gold bar fills, tap a portrait to queue an ultimate. Auto does this for you. Tanks stand in front and supports take the back. Win with five, three to four, or fewer survivors to earn three, two or one stars.</p>
    <h3>Progress</h3><p>Train in Summary. Equip the six badges in your hero’s wheel to promote. Tap a slot for its ingredients. Green and higher ranks consume extra lower-colour materials. Equipped gear stays on the hero. Use Shop → Badge book to find all sources in Campaign. Green unlocks the second skill. Upgrade skills using a token and coins. Studio tags never change stats.</p>
    <h3>Daily trips</h3><p>Supply Docks opens at level 8. The Cargo Barge gives XP cells, the Bullion Ferry coins and the Script Ship skill tokens. All three ships also award badges. The drop bands improve at levels 20, 35 and 50. At level 20, climb 60 free Tower floors with guaranteed badge drops. Arena, Clan War and Raid wins also earn badges. Daily reset is 00:00 UTC. Weekly reset is Monday.</p>
@@ -57,37 +59,29 @@ Object.assign(A,{shop:i=>go('shop',{tab:+i||0}),quests:()=>go('quests'),profile:
  buy:i=>{if(buy(G,+i))update('Purchased · '+offers(G)[i][0]);else toast('Not enough '+offers(G)[i][1])},
  crate:i=>openStage(+i)
 });
-// A crate is paid for exactly once, before any skippable animation.
+// The economy settles once. All subsequent screens read the receipt only.
 function openStage(i){
   if(modal.firstChild||V.page!=='shop')return;
   const pull=openCrate(G,i);
   if(!pull)return toast(i?'Not enough currency':'Daily crate already claimed');
   update();
-  const {id,q,c,b}=pull,h=G.heroes[id],ready=!h.stars&&h.shards>=STARS[0];
-  const spotlight=ready||q>=20;
-  if(typeof showPrizes!=='function'){
-    popup(CHESTS[i],`<div class="row panel pull">${avatar(id)}<div>${CAST[id].name}<small>+${q} shards</small></div>
-      ${item(c+24)} ×2</div><div class="row panel">${badgeSprite(b)} <span class="flex">${badgeName(b)}</span>×3</div>
-      ${pill('View hero','hero:'+id,'green')}`);
-    return;
-  }
+  const animated=typeof showPrizes==='function';
   const stage=document.createElement('div');
+  const present=()=>presentChest(pull,stage,animated);
+  function reveal(){
+    if(animated&&fanfare!==opening)return;
+    if(pull.unlocked)heroUnlock(pull.id,present);
+    else present();
+  }
+  const opening={stage,skip:reveal};
+  if(!animated){reveal();return}
+  fanfare=opening;
   stage.className='prizeStage crateShow';
   stage.style.setProperty('--tone',prizeTints[[1,2,4,3][i]]);
   stage.innerHTML=`<div class="prizeRays"></div><div class="crateHalo"></div>
     <div class="crateDrop"><div class="crateBox"><div class="crateLid">${item(32+i)}</div><div class="crateBase">${item(32+i)}</div></div></div>
     <div class="crateFlash"></div><h2>${CHESTS[i]}</h2>${pill('Skip','collect','small dark')}`;
   modal.replaceChildren(stage);
-  const opening=fanfare={stage,skip:reveal};
-  function reveal(){
-    if(fanfare!==opening)return;
-    const spot=spotlight?`<div class="castSpot">${avatar(id,true)}<div><small>${ready?'Hero unlock ready':'Rare shard pull'}</small>
-      <h3>${CAST[id].name}</h3><b>+${q} shards · ${h.shards} owned</b></div></div>`:'';
-    const alt=ready?pill('Unlock · '+STARS[0]+' shards','collect:unlock'):pill('View hero','collect:hero','dark');
-    const cards=[prize(CAST[id].name+' shards',q,avatar(id),spotlight?4:2),prize(CELLS[c],2,item(24+c),c),
-      prize(BADGES[b],3,badgeSprite(b),badgeTier(b))];
-    showPrizes(CHESTS[i],cards,{id,stage,tier:[1,2,4,3][i],kicker:'Crate opened',spot,alt});
-  }
   if(calmUI())return reveal();
   setTimeout(()=>{if(fanfare===opening)blip(143,.17,.05,'triangle')},340);
   setTimeout(()=>{
@@ -96,6 +90,54 @@ function openStage(i){
   },1270);
   setTimeout(reveal,1690);
 }
+function presentChest(pull,stage,animated){
+  const {k,b,c,type,value,id,q,unlocked}=pull;
+  const hero=type==='hero',jackpot=k>=2&&(type==='coins'||type==='gems');
+  const cards=[
+    {label:BADGES[b],q:CHEST_PARTS,art:badgeSprite(b),tier:badgeTier(b)},
+    {label:CELLS[c],q:CHEST_CELLS,art:item(24+c),tier:c}
+  ];
+  if(hero){
+    const name=CAST[id].name;
+    if(unlocked)cards.unshift({label:name,q:'Unlocked',art:avatar(id),tier:4});
+    if(q)cards.push({label:name+' shards',q,art:avatar(id),tier:4});
+  }else if(type!=='none'){
+    const gems=type==='gems';
+    cards.push({label:gems?'Diamonds':'Coins',q:value,art:item(gems?30:29),tier:jackpot?4:1,wallet:type});
+  }
+  const kicker=unlocked?value+' shards · 20 used to unlock':hero?'Hero shards':
+    jackpot?(type==='gems'?'Diamond jackpot':'Coin jackpot'):'Crate opened';
+  if(!animated){
+    const rows=cards.map(x=>`<div class="row panel chestResult">${x.art}<b class="flex">${x.label}</b>
+      ${typeof x.q==='number'?'+'+num(x.q):x.q}</div>`).join('');
+    popup(CHESTS[k],`<h3>${kicker}</h3>${rows}<div class="row">${pill('Continue','close','green')}
+      ${hero?pill('View hero','hero:'+id,'dark'):''}</div>`);
+    return;
+  }
+  modal.replaceChildren(stage);
+  const alt=hero?pill('View hero','collect:hero','dark'):'';
+  showPrizes(CHESTS[k],cards,{id,stage,tier:[1,2,4,3][k],kicker,alt});
+}
+function badgeOdds(k){
+  const row=CHEST_LOOT[k];
+  const tierBadges=row.badges.map((p,t)=>p?`<button class="panel" data-do="badgeBook:${t}">
+    ${badgeSprite(12*t)} ${BADGE_TIERS[t]} <b>${p}%</b> ${icon('next')}</button>`:'').join('');
+  const cells=row.cells.map((p,i)=>p?`<div>${item(24+i)} ${CELLS[i]} <b>${p}%</b></div>`:'').join('');
+  const prizes=row.prizes.map(({type,weight,min,max})=>{
+    const amount=type==='none'?'':min===max?num(min):num(min)+'–'+num(max);
+    const label={none:'Badges and XP only',hero:'Hero · '+amount+' shards',coins:amount+' coins',gems:amount+' diamonds'}[type];
+    return `<div class="row"><span>${label}</span><b>${weight}%</b></div>`;
+  }).join('');
+  const note=k<2?'No heroes or shards.':(k===3?'Unowned heroes are drawn first. ':'All heroes are equally likely. ')+
+    'A new hero uses 20 of the awarded shards. You keep the rest. Owned heroes give the full amount.';
+  popup(CHESTS[k]+' · Loot',`<div class="chestOdds"><h3>Always included</h3>
+    <small>${CHEST_PARTS} copies of one badge · 12 equally likely per colour</small>
+    <div class="chestRates">${tierBadges}</div>
+    <div class="chestRates">${cells}</div>
+    <small>${CHEST_CELLS} copies of one XP consumable</small>
+    <h3>${k===3?'One guaranteed major prize':k===2?'Bonus roll':'Coins'}</h3>${prizes}<p>${note}</p></div>`);
+}
+
 function questRewards(i){
   const weekly=V.tab===1,drop=missionBadge(G,i,weekly);
   const before=typeof walletSnapshot==='function'?walletSnapshot():null;
@@ -166,22 +208,114 @@ function badgeInfo(id){
     <div class="row">${links}</div><p>Used by ${need.length?need.map(h=>CAST[h.id].name).join(', '):'no current unfinished wheels'}.</p>
     ${pill('Back to badges','badgeBook:'+tier,'dark')}`);
 }
+// Retain the campaign path, chapter controls and map focus from missions.js.
+// Replace the contents of each existing node without touching its position.
+function farmMap(baseMap){
+  const frame=document.createElement('template');
+  frame.innerHTML=baseMap();
+  for(const node of frame.content.querySelectorAll('.node')){
+    const n=Number(node.dataset.do.split(':')[1]),elite=V.elite;
+    const open=unlocked(G,n,elite),boss=chapterBoss(n),first=boss&&!G.normal[n];
+    const count=attemptsLeft(G,n),name=CAST[shardAt(n)].name;
+    const tile=node.querySelector('span');
+    const lock=open?'':icon('lock');
+    let desc='Stage '+nodeName(n)+', '+(open?G[elite?'elite':'normal'][n]+' stars':'locked');
+    if(elite){
+      node.classList.add('focusedNode');
+      if(!count)node.classList.add('spentNode');
+      node.querySelector('small').textContent=nodeName(n)+' · '+count+'/'+ELITE_LIMIT;
+      tile.innerHTML=avatar(shardAt(n))+lock+`<b class="nodeYield">${shardGem}1–2</b>`;
+      desc='Elite '+desc+', '+name+', 1 to 2 shards, '+count+' of 3 daily attempts left';
+    }else if(!boss){
+      tile.innerHTML=badgeSprite(badgeAt(n))+lock;
+      desc+=', '+badgeName(badgeAt(n));
+    }else if(first){
+      tile.insertAdjacentHTML('beforeend',`<b class="nodeYield">${shardGem}${BOSS_SHARDS}</b>`);
+      desc+=', first clear awards '+BOSS_SHARDS+' '+name+' shards';
+    }
+    node.setAttribute('aria-label',desc);
+  }
+  return frame.innerHTML;
+}
+
 function badgeStage(n){
-  const elite=V.elite,m={type:'campaign',n,elite},s=G[gridKey(m)][n],grid=unlocked(G,n,elite);
-  const shard=CAST[shardAt(n)],id=badgeAt(n),ch=chapterOf(n);
+  if(!Number.isInteger(n)||n<0||n>=ELITE_FOCUS.length)return;
+  const elite=!!V.elite,m={type:'campaign',n,elite},s=G[gridKey(m)][n],open=unlocked(G,n,elite);
+  const drop=campaignLoot(G,n,elite),id=drop.badge,ch=chapterOf(n);
+  const h=CAST[shardAt(n)],left=attemptsLeft(G,n),spent=elite&&!left;
+  const desc=!open?(elite?'Clear this stage on Normal to unlock Elite.':'Clear the previous Normal stage first.'):
+    n===104?'Final boss rush · Three encounters':chapterBoss(n)?'Chapter boss · '+FOES[BOSS_IDS[ch]]:
+    n%5===4?'Mini-boss in wave 3':'Keep all five heroes alive for 3 stars.';
   V.focus=n;
-  const desc=!grid?(elite?'Clear this stage on Normal first.':'Clear the previous Normal stage first.'):
-    n===104?'Final boss rush · Three encounters':n%15===14?'Chapter boss · '+FOES[BOSS_IDS[ch]]:n%5===4?'Mini-boss wave':'Three waves · Keep all five heroes alive for 3 stars.';
-  popup((elite?'Elite ':'Normal ')+nodeName(n),`<div class="row"><h3>${CHAPTERS[ch]}</h3><span class="gold">${stars(s)}${'☆'.repeat(3-s)}</span></div>
-    <div class="arc"><b>${STUDIO_ARCS[ch]}</b> · ${STORIES[ch]}</div>
-    <div class="row panel">${avatar(shard.id)}<span class="flex">${shard.name}<small>${elite?s?4:8:s?1:3} shards</small></span>
-    ${badgeSprite(id)}<span class="flex">${BADGES[id]}<small style="color:${badgeColour(id)}">${BADGE_TIERS[badgeTier(id)]} ×${stageQuantity(n,!s,elite)} · ${badgeCount(G,id)} owned</small></span></div>
-    <p>${desc}</p><div class="row">${pill('Quick fight '+item(31)+costOf(m),'quick:'+n,'',s!==3)}${pill('Choose squad','choose:campaign:'+n,'green',!grid)}</div>`);
+  app.querySelectorAll('.node.focus').forEach(el=>el.classList.remove('focus'));
+  document.getElementById('node'+n)?.classList.add('focus');
+  const focus=elite||drop.bossShards?`<div class="focusReward">
+    ${avatar(h.id)}<div class="flex"><small>${elite?'Focused hero':'First clear only'}</small>
+    <strong>${h.name}</strong></div><b>${shardGem} ${elite?'1–2':drop.bossShards} shards</b>
+    ${elite?`<div class="attemptCount ${spent?'emptyAttempts':''}">${left}/${ELITE_LIMIT} Daily Attempts
+      <small>Reset in ${clock()}</small></div>`:''}</div>`:'';
+  const loot=`<div class="stageLoot">
+    <span>${badgeSprite(id)}<span>${BADGES[id]} <b>×${drop.parts}</b><small style="color:${badgeColour(id)}">${BADGE_TIERS[badgeTier(id)]} · ${num(badgeCount(G,id))} owned</small></span></span>
+    <span>${item(24+drop.cell)} ${CELLS[drop.cell]} ×1</span><span>${item(29)} ${num(drop.coins)}</span></div>`;
+  const progress=`<small>+${drop.xp} profile XP · +${drop.hxp} XP per hero${elite?' · 2 skill tokens'+(drop.first?' · 10 diamonds':''):''}</small>`;
+  const fight=`<div class="row">${pill('Quick fight '+item(31)+costOf(m),'quick:'+n,'',s!==3||!open)}
+    ${pill('Choose squad '+item(31)+costOf(m),'choose:campaign:'+n,'green',!open)}</div>`;
+  const refresh=refillUsed(G,n)?'<b class="gold">Refresh used · Return after daily reset</b>':
+    pill('Refresh 3 attempts · '+REFILL_COST+item(30),'askRefill:'+n,'green');
+  const actions=elite&&!open?pill('Go to Normal '+nodeName(n),'find:'+n):
+    spent?refresh:fight;
+  popup((elite?'Elite ':'Normal ')+nodeName(n)+' · '+CHAPTERS[ch],
+    `<section class="farmPreview" data-stage="${n}">
+    <div class="row"><span>${desc}</span><b class="gold">${stars(s)}${'☆'.repeat(3-s)}</b></div>
+    ${elite?'':`<div class="arc"><b>${STUDIO_ARCS[ch]}</b> · ${STORIES[ch]}</div>`}
+    ${focus}${loot}${progress}
+    <div class="stageActions">${actions}</div></section>`);
 }
-function badgeOdds(k){
-  popup(CHESTS[k],`<p>Three copies of one badge per chest. Each of the 12 badges in a colour has the same chance within that colour.</p>`+
-    BADGE_ODDS[k].map((p,t)=>`<div class="panel row" style="padding:.35rem .55rem">${badgeSprite(12*t)}<span class="flex">${BADGE_TIERS[t]}</span><b>${p}%</b>${pill('Browse','badgeBook:'+t,'small')}</div>`).join(''));
+function askEliteRefill(n){
+  if(!V.elite||V.page!=='map'||n!==V.focus||!unlocked(G,n,true)||attemptsLeft(G,n)||refillUsed(G,n))return;
+  popup('Refresh Elite '+nodeName(n)+'?',`<div class="farmPreview" data-stage="${n}">
+    <p>Spend <b class="gold">${REFILL_COST} diamonds</b> for 3 more attempts on this stage only. Each fight still costs ${ELITE_COST} stamina.</p>
+    <div class="row"><b>${item(30)} ${num(G.gems)} owned</b><span>Free reset in ${clock()}</span></div>
+    <small>One paid refresh per stage each day. Unused attempts expire at reset.</small>
+    <div class="row">${pill('Cancel','stage:'+n,'dark')}${pill('Spend '+REFILL_COST+item(30),'refillElite:'+n,'green',G.gems<REFILL_COST)}</div>
+  </div>`);
 }
+function installFarmRoutes(){
+  const baseMap=views.map,quickFight=A.quick;
+  views.map=()=>farmMap(baseMap);
+  A.stage=n=>badgeStage(+n);
+  A.quick=n=>{
+    if(V.elite&&attemptsLeft(G,+n)===0)return badgeStage(+n);
+    quickFight(n);
+  };
+  A.askRefill=n=>askEliteRefill(+n);
+  A.refillElite=n=>{
+    n=+n;
+    if(V.page!=='map'||!V.elite||V.focus!==n)return;
+    if(utcDay()>G.day)tick();
+    if(refillElite(G,n))update();
+    badgeStage(n);
+  };
+  // Keep open stage and hero screens in sync with the existing UTC reset,
+  // including a phone that went to sleep before midnight.
+  let shownDay=G.day;
+  function onNewDay(){
+    if(document.hidden)return;
+    if(utcDay()>G.day){tick();save()}
+    if(shownDay===G.day)return;
+    shownDay=G.day;
+    if(V.page!=='map'&&V.page!=='hero'&&V.page!=='shop')return;
+    const preview=modal.querySelector('.farmPreview');
+    render(true);
+    if(preview)badgeStage(+preview.dataset.stage);
+  }
+  document.addEventListener('visibilitychange',onNewDay);
+  function scheduleReset(){
+    setTimeout(()=>{onNewDay();scheduleReset()},86400000-Date.now()%86400000+30);
+  }
+  scheduleReset();
+}
+
 function badgeReward(text){
   const split=text.indexOf(' '),qty=Number(text.slice(0,split));
   if(!Number.isInteger(qty)||qty<=0)return null;
@@ -203,12 +337,17 @@ function installBadgeUI(){
   A.badgeBook=t=>badgeBook(+t);
   A.badgeInfo=i=>badgeInfo(+i);
   A.badgeOdds=k=>badgeOdds(+k);
-  // missions.js loads after this file. Bind the stage preview once its
-  // actions have been registered, without rewriting the map or fight flow.
-  const bindPreview=()=>{A.stage=n=>badgeStage(+n)};
-  if(document.readyState==='complete')bindPreview();
-  else document.addEventListener('DOMContentLoaded',bindPreview,{once:true});
+  // Wait for missions.js and start.js to register the original routes.
+  if(document.readyState==='complete')installFarmRoutes();
+  else document.addEventListener('DOMContentLoaded',installFarmRoutes,{once:true});
   if(typeof readPrize==='function'){
+    // Normal battle XP is applied as progress, without an XP loot card.
+    // In that case the reward header needs the updated level immediately.
+    if(typeof walletBar==='function'){
+      const previousWallet=walletBar;
+      walletBar=(before,cards)=>previousWallet(cards.some(c=>c.wallet==='xp')?
+        before:{...before,level:G.level,xp:G.xp},cards);
+    }
     const originalPrize=readPrize;
     readPrize=text=>{
       const drop=badgeReward(text);
@@ -226,4 +365,5 @@ function installBadgeUI(){
   }
 }
 installBadgeUI();
+
 

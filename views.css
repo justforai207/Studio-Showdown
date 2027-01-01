@@ -234,3 +234,127 @@
 }
 
 
+/* Elite focus, chest odds and targeted farming */
+.shardGem{display:inline-block;flex:none;width:1.02em;height:1.24em;vertical-align:middle;filter:drop-shadow(0 .05rem .12rem #8917cb)}
+.farmLinks,.farmJump,.farmPreview,.focusReward,.stageActions,.stageLoot,.stageLoot>span,.focusReward>b,.chestRates,.chestRates>*{display:flex;align-items:center}
+.farmLinks{margin:.54rem 0 .15rem;gap:.4rem;border-radius:.6rem;background:#180e365e;padding:.27rem .34rem;flex-wrap:wrap}
+.farmJump{margin-right:auto;gap:.24rem;min-height:2.2rem;color:#fff2bd}
+.farmLinks .pill.small{padding:.28rem .53rem;font-size:.95rem;gap:.22rem}
+.farmLinks b{background:#2214569e;border-radius:.56rem;color:#ffec9a;padding:.18rem .33rem;white-space:nowrap}
+.farmLinks .ico{width:1rem}
+.folioBody .statGrid{margin:.42rem 0}
+.folioBody .statGrid>div{padding:.43rem .16rem}
+.folioBody .trainTitle{margin:.54rem 0 .25rem}
+.folioBody:has(.farmLinks){padding-block:.45rem .35rem}
+.folioBody:has(.farmLinks) .cell{padding:.28rem .05rem}
+.folioBody:has(.farmLinks) .cell .item{width:2.15rem;margin-bottom:.08rem}
+.folioBody:has(.farmLinks) .training{line-height:1.04}
+.folioBody:has(.farmLinks) .training small{font-size:.82rem}
+.nodeYield{position:absolute;bottom:0;right:0;display:flex;align-items:center;color:#fff;background:#30125ced;border-radius:.54rem 0 0;padding:.07rem .24rem;font-size:.88rem}
+.node.focusedNode:not(.focus)>span{border-color:#fab3ff}
+.node.focusedNode.shut .sprite{filter:grayscale(.5) brightness(.78)}
+.node.focusedNode small{font-variant-numeric:tabular-nums;white-space:nowrap}
+.node.spentNode small{color:#ffb5bb;background:#501437}
+.farmPreview{align-items:stretch;gap:.54rem;flex-direction:column}
+.farmPreview .arc,.farmPreview p{margin:.1rem 0}
+.focusReward{gap:.55rem;padding:.36rem .56rem;border-radius:.65rem;background:linear-gradient(110deg,#562784,#2a1956);border:.09rem solid #c97aff9e}
+.focusReward .portrait{width:3.26rem;background:#322254;border-radius:.56rem;border:.12rem solid #e091ff}
+.focusReward strong{font:1rem/1.06 Show,sans-serif}
+.focusReward>b{color:#ffd8ff;white-space:nowrap;font-size:1.06rem;gap:.2rem}
+.focusReward .shardGem{width:1.36rem;height:1.68rem}
+.attemptCount{text-align:center;color:var(--mint);font-size:1.02rem;white-space:nowrap;border-left:1px solid #c393f45c;padding-left:.55rem;font-variant-numeric:tabular-nums}
+.emptyAttempts{color:#ffabb1}
+.stageLoot{justify-content:space-between;border-radius:.55rem;background:#140e336e;gap:.45rem;font-size:.99rem;padding:.38rem .52rem}
+.stageLoot>span{gap:.3rem}
+.stageLoot b{color:#fff3b7}
+.stageLoot .item{width:2rem}
+.stageLoot .badgeArt{width:2.42rem}
+.stageLoot small{font-size:.83rem}
+.stageActions{justify-content:center;min-height:2.65rem}
+.stageActions .row{width:100%}
+.stageActions .pill{padding-inline:1rem}
+.chestOffer.offer{gap:.22rem;padding:.44rem .18rem}
+.chestOffer.offer h3{font-size:.93rem}
+.chestOffer.offer>div{font-size:1.04rem;color:#fff3ab}
+.chestOdds h3{margin:.55rem 0 .35rem}
+.chestOdds h3:first-child{margin-top:0}
+.chestOdds small{font-size:.95rem}
+.chestOdds b{color:var(--mint)}
+.chestOdds p{margin:.42rem 0 0;font-size:.97rem;color:#ffe596}
+.chestRates{gap:.44rem;justify-content:space-around;margin:.28rem 0;font-size:1rem}
+.chestRates>*{justify-content:center;gap:.26rem;flex:1}
+.chestRates .panel{margin:0;padding:.24rem}
+.chestRates .panel .item{width:2.16rem}
+.chestResult .portrait{max-width:3rem;border-radius:.45rem}
+
+/* Hero debut. All effects are local to this dialog and use the original hero atlas. */
+.debut{position:fixed;z-index:175;inset:0;isolation:isolate;overflow:hidden;background:#0a0621;text-align:center}
+.debutWorld{position:absolute;inset:-1.5%;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,#784bae,#2a216a 39%,#140e40 67%,#090623)}
+.debutWorld:before,.debutLight,.debutFans,.castBeams,.debutDust,.castFlash{position:absolute;inset:0;pointer-events:none}
+.debutWorld:before{content:"";background:radial-gradient(ellipse at 50% 48%,#fff 0%,#6ffaff 11%,#3375ef 38%,transparent 68%),linear-gradient(153deg,#090934 5%,#311f99 35%,#892eb2 73%,#2c105c);opacity:0}
+.debutWorld:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,#13012c80 98%);pointer-events:none;z-index:1}
+.debutLight{background:radial-gradient(ellipse 40% 65% at center,#fff,#90e6ff 28%,#7e57e467 57%,transparent 85%);animation:castCharge 1.55s cubic-bezier(.45,0,.95,.76) both}
+.debutFans{inset:-45%;background:repeating-conic-gradient(from 8deg at 50% 50%,#e8fcff 0deg 2deg,transparent 3deg 12deg,#f6ccff 13deg 17deg,transparent 18deg 27deg);opacity:.1;mask-image:radial-gradient(closest-side,#000 18%,transparent 95%);animation:castTurn 14s infinite linear}
+.castBeams:before,.castBeams:after{content:"";position:absolute;inset:0;opacity:.46;clip-path:polygon(1% 0,9% 0,61% 90%,41% 85%);background:linear-gradient(122deg,#dcf4ff,#ad96ff26 54%,transparent 72%)}
+.castBeams:after{transform:scaleX(-1)}
+.debutDust{animation:castVortex 1.55s ease-in both}
+.debutDust i,.castFirework i{position:absolute;left:50%;top:50%;border-radius:100%;background:white;box-shadow:0 0 .15rem .07rem var(--ray),0 0 .45rem .16rem var(--ray);width:.2rem;height:.2rem}
+.debutDust i{animation:castCollect .72s var(--delay) ease-in both}
+.debutDust i:nth-child(3n){width:1.8rem;height:.08rem}
+.debutDust i:nth-child(3n+1){width:.29rem;height:.29rem}
+.debutFloor{position:absolute;top:73%;left:50%;translate:-50% -50%;width:58vh;height:8vh;border-radius:50%;border:.09rem solid #ecfaffd9;box-shadow:0 0 1rem #74eaff,inset 0 0 1.3rem #c2fcff;background:radial-gradient(ellipse,#5c3cca,#a98eff80 56%,#2be7ff7a)}
+.debutFloor:before{content:"";position:absolute;inset:-30% -10%;border-radius:50%;border:.11rem solid #82eaff85;box-shadow:0 0 .6rem #7984ff}
+.debutFighter{position:absolute;left:50%;top:46%;translate:-50% -50%;width:min(60vh,56vw);filter:drop-shadow(0 0 .24rem #aafcff) drop-shadow(0 0 1.05rem #40adfc)}
+.debutFighter .bodyArt{width:100%;display:block;filter:grayscale(1) brightness(.06);transform-origin:50% 68%}
+.debut:not(.revealed) .debutWorld{animation:castTremble .09s .62s 11 alternate linear}
+.debut:not(.revealed) .debutFighter .bodyArt{animation:castDraw 1.55s ease-in both}
+.debutBanner,.debutLabel,.castFlash,.castRipple,.castFirework{opacity:0}
+.debutBanner{position:absolute;z-index:3;left:50%;top:4.8%;translate:-50% 0;width:max-content;max-width:96%;padding:.46rem 3.4rem;background:linear-gradient(100deg,transparent,#532789 10%,#220f58 46%,#5d2280 90%,transparent);clip-path:polygon(0 0,100% 0,96% 50%,100% 100%,0 100%,4% 50%);border-block:.1rem solid #ffdb72;white-space:nowrap}
+.debutBanner h1{font-size:min(2rem,5.8vw);font-style:italic;line-height:1.12;color:#ffed92;text-shadow:0 .13rem #b24646,0 .22rem #4f133f,0 .18rem .7rem #ff911292;letter-spacing:-.025em}
+.debutBanner:before,.debutBanner:after{content:"✦";position:absolute;top:50%;translate:0 -50%;color:#fff8cd;font-size:1.45rem;left:1.5rem}
+.debutBanner:after{left:auto;right:1.5rem}
+.debutLabel{position:absolute;top:72%;left:50%;translate:-50% 0;width:min(68vw,38rem);z-index:3;display:flex;align-items:center;flex-direction:column}
+.debutLabel:before{content:"";position:absolute;inset:16% 0 -13%;z-index:-1;background:linear-gradient(90deg,transparent,#221357ed 22%,#140d42f0 50%,#281459ed 78%,transparent);border-image:linear-gradient(90deg,transparent 3%,#e0b6ff,#ffe294,#e0b6ff,transparent 97%) 1;border-block-width:.09rem;border-block-style:solid}
+.debutStars{color:#ffde48;font-family:Arial,sans-serif;font-size:2.1rem;line-height:1em;text-shadow:0 .12rem #e15a27,0 0 .6rem #fda12f}
+.debutLabel h2{font-size:min(2.03rem,4.3vw);font-style:italic;color:#fff;line-height:1.23;text-shadow:0 .15rem #5d2793,0 .24rem .4rem #140326}
+.debutTraits{display:flex;align-items:center;gap:.4rem;font-size:1rem;margin-top:.14rem}
+.debutTraits>*{display:flex;align-items:center;justify-content:center;padding:.14rem .68rem;gap:.22rem;line-height:1.08;border-radius:2rem}
+.debutTraits b{color:#182044;background:#83ffeb;text-shadow:none}
+.debutTraits span{background:#140f37;border:1px solid var(--studio);color:var(--studio)}
+.debutTraits .ico{width:.92rem;height:.92rem}
+.debut>.pill{position:absolute;z-index:7;right:calc(var(--e) + 1.3rem)}
+.debut>.small{top:max(1rem,env(safe-area-inset-top))}
+.debut>.green{bottom:max(1.3rem,env(safe-area-inset-bottom));min-width:8rem}
+.debut:not(.revealed)>.green,.debut.revealed>.small,.debut.revealed .debutDust{display:none}
+.debut.revealed .debutWorld:before{opacity:.87}
+.debut.revealed .debutLight{opacity:.73;animation:none;scale:.83}
+.debut.revealed .debutFans{opacity:.32;animation-duration:29s}
+.debut.revealed .debutFighter{filter:drop-shadow(0 .33rem .32rem #2113488c) drop-shadow(0 0 .36rem #fcfaff)}
+.debut.revealed .bodyArt{filter:none;animation:castLand .66s cubic-bezier(.16,.85,.24,1.15) both}
+.debut.revealed .debutBanner,.debut.revealed .debutLabel,.debut.revealed>.green{opacity:1;animation:castBanner .54s .13s cubic-bezier(.14,.88,.32,1.26) backwards}
+.debut.revealed .debutLabel{animation-delay:.29s}
+.debut.revealed>.green{animation-delay:.52s}
+.castFlash{z-index:5;background:radial-gradient(ellipse,#fff 24%,#defdff 55%,#cea3ffb0)}
+.debut.revealed .castFlash{animation:castBloom .48s ease-out}
+.castRipple{position:absolute;z-index:1;left:50%;top:47%;translate:-50% -50%;width:65vh;aspect-ratio:1;border-radius:100%;border:.6vh solid #fff;box-shadow:0 0 2rem #72ffff}
+.debut.revealed .castRipple{animation:castRipple .66s ease-out}
+.castFirework{position:absolute;width:1px;height:1px}
+.debut.revealed .castFirework{opacity:1}
+.debut.revealed .castFirework i{animation:castExplode 1.18s var(--delay) ease-out both}
+.castFirework i:after{content:"";position:absolute;left:-2.65rem;top:-.04rem;width:2.7rem;height:.22rem;background:linear-gradient(90deg,transparent,var(--ray) 70%,#fff);border-radius:100%}
+@keyframes castTremble{from{transform:translate(-.17rem,.09rem)}to{transform:translate(.17rem,-.09rem)}}
+@keyframes castVortex{to{transform:rotate(105deg)}}
+@keyframes castCharge{0%{opacity:.18;transform:scale(1.9)}85%{opacity:.95}100%{transform:scale(.26);opacity:1}}
+@keyframes castDraw{from{transform:scale(.83)}78%{transform:scale(.96)}to{transform:scale(.9)}}
+@keyframes castCollect{from{transform:rotate(var(--angle)) translateX(80vh) scale(1.3);opacity:0}18%,85%{opacity:1}to{transform:rotate(var(--angle)) translateX(0) scale(.2);opacity:0}}
+@keyframes castTurn{to{transform:rotate(360deg)}}
+@keyframes castLand{0%{transform:scale(.8)}51%{transform:scale(1.1)}100%{transform:scale(1)}}
+@keyframes castBanner{from{transform:translateY(.5rem) scale(1.27);opacity:0}}
+@keyframes castBloom{0%{opacity:.95}to{opacity:0}}
+@keyframes castRipple{from{opacity:1;transform:scale(.24)}to{opacity:0;transform:scale(2.1)}}
+@keyframes castExplode{0%{opacity:0;transform:rotate(var(--angle)) translateX(0) scale(.1)}15%{opacity:1}70%{opacity:1;transform:translateY(1vh) rotate(var(--angle)) translateX(var(--reach)) scale(.82)}100%{opacity:0;transform:translateY(6vh) rotate(var(--angle)) translateX(calc(var(--reach)*1.15)) scale(.18)}}
+@media(prefers-reduced-motion:reduce){
+ .debut *,.debut *:before,.debut *:after{animation:none!important}
+ .debut .castFlash,.debut .castRipple,.debut .castFirework,.debut .debutDust{display:none}
+}
+

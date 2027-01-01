@@ -27,33 +27,41 @@ function heroView(){
    <small>${STUDIOS[c.studio]}</small></div>
    <div class="folio">${tabs(['Summary','Items','Skills','Runes'],V.tab)}<div class="folioBody scroll keep">${[summary,itemsView,skillsView,runeView][V.tab](h,c)}</div></div></div>`;
 }
+// A faceted shard marker, separate from the wallet diamond.
+const shardGem=`<svg class="shardGem" viewBox="0 0 24 30" aria-hidden="true">
+  <path fill="#841dc5" stroke="#fbddff" stroke-width="2" stroke-linejoin="round" d="M17 2 22 13 8 28 2 14Z"/>
+  <path fill="#fe9cff" d="M17 3 12 14 3 14Z"/><path fill="#fff6ff" d="M17 3 9 13 3 14Z"/>
+  <path fill="#e353ff" d="M17 3 21 13 12 14Z"/><path fill="#b038fb" d="M3 14 12 14 8 26Z"/>
+  <path fill="#6e2dec" d="M12 14 21 13 8 26Z"/></svg>`;
+function farmLinks(h){
+  const sources=shardStages(h.id),available=n=>unlocked(G,n,true);
+  const next=sources.find(n=>available(n)&&attemptsLeft(G,n))??sources.find(available)??sources[0];
+  return `<div class="farmLinks"><button class="farmJump" data-do="farm:${next}">${shardGem} Find shards</button>${sources.map(n=>{
+    const open=unlocked(G,n,true),left=attemptsLeft(G,n);
+    return `<button class="pill small ${open&&left?'':'dark'}" data-do="farm:${n}">
+      Elite ${nodeName(n)} ${!open?icon('lock'):''}<b>${left}/${ELITE_LIMIT}</b></button>`;
+  }).join('')}</div>`;
+}
+function findShards(n){
+  if(V.page!=='hero'||!shardStages(V.id).includes(n))return;
+  go('map',{ch:chapterOf(n),elite:true,focus:n});
+  A.stage(n);
+}
 function summary(h,c){
-  const q=STARS[h.stars],n=shardStage(h.id);
+  const q=STARS[h.stars];
   return `<div class="row"><h3>${h.stars?'Level '+h.level:'Base stats'}</h3><strong>${h.stars?h.xp+' / '+num(heroXPToNext(h.level))+' XP':''}</strong></div>
   ${h.stars?bar(h.xp,heroXPToNext(h.level)):''}
   <div class="statGrid">${['HP','ATK','DEF','SPD'].map(s=>`<div>${s} <b>${c[s.toLowerCase()]}</b></div>`).join('')}</div>
   <div class="row"><div>${!q?'Max stars':h.shards+' / '+q+' shards'}${bar(h.shards,q||1,'pink')}</div>
-  ${q?pill(h.stars?'Star up':'Unlock','star','green',h.shards<q):''}${pill('Find · '+nodeName(n),'find:'+n,'small')}</div>
+  ${q?pill(h.stars?'Star up':'Unlock','star','green',h.shards<q):''}</div>
+  ${farmLinks(h)}
   ${h.stars?`<div class="row trainTitle"><h3>Train</h3><small>Tap a cell to use it</small></div>
   <div class="training">${CELLS.map((s,i)=>btn(`${item(24+i)}<b>×${G.cells[i]}</b><span>+${num(CELL_XP[i])} XP</span><small>${CELL_COST[i]} coins</small>`,'feed:'+i,'cell',!G.cells[i]||h.level>=100)).join('')}</div>`:
-  `<p>Collect 20 shards from crates or Campaign. Elite stages drop extra shards. Select Skills to preview the kit.</p>`}`;
+  `<p>Unlock at 20 shards. Each Elite win drops 1–2 shards for this hero. Clear the matching Normal stage to unlock Elite.</p>`}`;
 }
-function itemsView(h,c){
-  return `<div class="itemsLayout"><div class="wheel">${BADGES.map((b,s)=>{
-    const a=s*Math.PI/3,active=h.bits&(1<<s),ok=recipe(h.rank,s).every(([i,n])=>G.parts[i]>=n);
-    return `<button data-do="badge:${s}" class="wheelBtn ${active?'worn':ok?'ready':''}" style="top:${50-36*Math.cos(a)}%;left:${50+36*Math.sin(a)}%">${badgeIcon(h.rank,s)}${active?icon('check'):''}</button>`;
-  }).join('')}<b>${h.bits.toString(2).split('1').length-1}/6</b></div>
-  <div><h3>${TIERS[h.rank]}</h3><p>Tap a badge to see its recipe and bonus.</p>${pill('Equip all','allBadges','',!h.stars)}
-  ${pill(h.rank===5?'Launch cap':'Promote','promote','green',!h.stars||h.rank===5||h.bits!==63)}</div></div>`;
-}
-function badge(s){
-  const h=G.heroes[V.id],r=h.rank,plan=recipe(r,s),hasBadge=h.bits&(1<<s),enough=plan.every(([i,q])=>G.parts[i]>=q);
-  const bonus=badgeGains(CAST[h.id].role,r,s).map((n,i)=>n?'+'+n+' '+['HP','ATK','DEF','SPD'][i]:'').filter(Boolean).join(' · ');
-  popup(TIERS[r]+' '+BADGES[s],`<h3 class="mint">${bonus}</h3>${plan.map(([i,q])=>{
-    const n=Array.from({length:105},(_,j)=>j).find(j=>badgeAt(j)===i);
-    return `<div class="row panel">${badgeIcon(Math.floor(i/6),i%6)} ${TIERS[Math.floor(i/6)]} ${BADGES[i%6]} ${i>=18?'pieces':''} · ${G.parts[i]}/${q} ${pill('Find '+nodeName(n),'find:'+n,'small')}</div>`;
-  }).join('')}${pill(hasBadge?'Equipped':r>=3?'Craft & equip':'Equip','equip:'+s,'green',!h.stars||!enough||hasBadge)}`);
-}
+// The 48-badge wheel and crafting preview live in market.js.
+function itemsView(h){return badgeWheel(h)}
+function badge(s){showRecipe(s)}
 function skillsView(h,c){
   return `<div class="row"><small>Skills cannot exceed hero level</small><strong>${G.tokens} tokens</strong></div>${c.moves.map((m,i)=>{
     const lock=!h.stars||i===3||i===1&&!h.rank,l=h.skills[i];
@@ -69,18 +77,19 @@ function runeView(h,c){
 Object.assign(A,{
  roster:()=>go('roster'),list:()=>{V.list=!V.list;render()},hero:id=>go('hero',{id:+id}),
  cycle:d=>{V.id=(V.id+60+(+d))%60;V.scroll=0;render()},
- star:starAction,feed:i=>trainAction(+i),
+ farm:n=>findShards(+n),star:starAction,feed:i=>trainAction(+i),
  badge:i=>badge(+i),equip:i=>badgeAction([+i]),
- allBadges:()=>badgeAction(BADGES.map((_,i)=>i)),promote:promoteAction,
+ allBadges:()=>badgeAction([0,1,2,3,4,5]),promote:promoteAction,
  levelMove:i=>{if(levelMove(G.heroes[V.id],+i))update('Skill upgraded');else toast('Need more coins or tokens')}
 });
 function starAction(){
   const h=G.heroes[V.id];
-  if(!starUp(h))return;
+  if(modal.firstChild||!starUp(h))return;
   update();
+  if(h.stars===1)return heroUnlock(h.id);
   const star=app.querySelector('.heroStars span:last-child');
   star.classList.add('newStar');
-  heroBurst(h,h.stars===1?'Hero unlocked!':h.stars+' stars!','#ffdf60',170);
+  heroBurst(h,h.stars+' stars!','#ffdf60',170);
 }
 function trainAction(i){
   const h=G.heroes[V.id],old=h.level;
@@ -114,12 +123,12 @@ function heroBurst(h,label,color,delay=0,power=null){
   fx.innerHTML=`<div class="powerAura"></div><div class="powerRing"></div>
     <div class="upgradeTag">${label}${power==null?'':`<small>Team power <b>${num(power)}</b></small>`}</div>`;
   view.append(fx);
-  if(power!=null)uiTween(fx.querySelector('b'),0,power,695,delay);
+  if(power!=null&&typeof uiTween==='function')uiTween(fx.querySelector('b'),0,power,695,delay);
   const art=view.querySelector('.bodyArt');
-  if(!calmUI())art.animate([{transform:'none'},{transform:'translateY(-1.15rem) scale(1.09)',filter:'brightness(1.7)'},{transform:'none'}],{duration:560,delay});
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)art.animate([{transform:'none'},{transform:'translateY(-1.15rem) scale(1.09)',filter:'brightness(1.7)'},{transform:'none'}],{duration:560,delay});
   setTimeout(()=>{
     if(!fx.isConnected)return;
-    uiSpray(fx,50,51,24,h.stars===1&&label==='Hero unlocked!');
+    if(typeof uiSpray==='function')uiSpray(fx,50,51,24);
     blip(980,.25,.025,'triangle');
   },delay);
   setTimeout(()=>fx.remove(),delay+1590);
@@ -133,7 +142,7 @@ function promoteAction(){
   const origins=slots.map(el=>({box:el.getBoundingClientRect(),art:el.querySelector('.item').outerHTML}));
   render(true);
   const view=app.querySelector('.heroSplit'),end=view.querySelector('.bodyArt').getBoundingClientRect();
-  const delay=calmUI()?0:540;
+  const delay=matchMedia('(prefers-reduced-motion: reduce)').matches?0:540;
   if(delay){
     const wheel=view.querySelector('.wheel');
     const mid=wheel.getBoundingClientRect();
@@ -154,4 +163,54 @@ function promoteAction(){
   heroBurst(h,TIERS[h.rank]+' · Promoted!',COLORS[h.rank],delay,teamPower(G.party.map(i=>stats(G.heroes[i]))));
 }
 
+
+// The cutscene never modifies the save. Replays, Skip and Continue are visual only.
+function heroUnlock(id,after){
+  const stage=document.createElement('section'),hero=CAST[id],h=G.heroes[id];
+  const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const palette=['#ffca48','#83f6ff','#ff77d0','#9d94ff','#ff785e','#a3ffad'];
+  const chips=(n,make)=>Array.from({length:n},(_,i)=>make(i)).join('');
+  const particles=quiet?'':chips(30,i=>`<i style="--angle:${i*137%360}deg;--delay:${i*79%810}ms;--ray:${palette[i%6]}"></i>`);
+  const fireworks=quiet?'':[[19,32,0],[81,36,85],[32,62,210],[69,64,295],[10,55,480],[91,57,520]]
+    .map(([x,y,ms],i)=>`<div class="castFirework" style="left:${x}%;top:${y}%;--delay:${ms}ms;--ray:${palette[i]}">
+      ${chips(14,j=>`<i style="--angle:${j*360/14+i*18}deg;--reach:${j%2?13:21}vh"></i>`)}</div>`).join('');
+  stage.className='debut';
+  stage.setAttribute('role','dialog');stage.setAttribute('aria-modal','true');
+  stage.setAttribute('aria-label','New hero unlocked! '+hero.name);
+  stage.innerHTML=`<div class="debutWorld">
+    <div class="debutLight"></div><div class="debutFans"></div>
+    <div class="castBeams"></div><div class="debutDust">${particles}</div>
+    <div class="debutFloor"></div>${fireworks}<div class="castRipple"></div>
+    <div class="debutFighter">${avatar(id,true)}</div>
+    <div class="debutBanner"><h1>New hero unlocked!</h1></div>
+    <div class="debutLabel"><div class="debutStars" aria-label="${h.stars} stars">${stars(h.stars)}</div>
+      <h2>${hero.name}</h2><div class="debutTraits"><b>${hero.role}</b>
+      <span style="--studio:${palette[hero.studio]}">${icon('play')}${STUDIOS[hero.studio]}</span></div>
+    </div><div class="castFlash"></div></div>
+    ${pill('Skip','debutSkip','small dark')}${pill(after?'View loot':'Continue','debutDone','green')}`;
+  modal.replaceChildren(stage);
+  let shown=false,closed=false;
+  const skip=stage.querySelector('[data-do="debutSkip"]'),done=stage.querySelector('[data-do="debutDone"]');
+  done.disabled=true;
+  function show(){
+    if(shown||closed||!stage.isConnected)return;
+    shown=true;
+    stage.classList.add('revealed');skip.hidden=true;done.disabled=false;
+    done.focus({preventScroll:true});
+    if(!quiet)blip(930,.27,.035,'triangle');
+  }
+  function finish(){
+    if(!shown||closed||!stage.isConnected)return;
+    closed=true;closePopup();
+    delete A.debutSkip;delete A.debutDone;
+    if(after)after();
+  }
+  A.debutSkip=show;A.debutDone=finish;
+  // The animated menus delegate Back to the current skippable presentation.
+  if(typeof showPrizes==='function')fanfare={stage,skip:()=>shown?finish():show()};
+  if(quiet){show();return}
+  skip.focus({preventScroll:true});
+  blip(125,.44,.032,'sine');
+  setTimeout(show,1550);
+}
 

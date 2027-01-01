@@ -40,14 +40,36 @@ function equipBadge(g,h,s){
   h.bits|=1<<s;track(g,'items');return true;
 }
 
-// Weight rows sum to 100 and keep every badge obtainable in every chest.
-const BADGE_ODDS=[
+// Keep activity rewards independent from the more restrictive chest pools.
+const ACTIVITY_BADGE_ODDS=[
   [68,23,7,2], [25,48,22,5], [7,18,51,24], [2,8,25,65]
 ];
-function rollBadge(band){
+function weightedIndex(weights){
   let roll=randomInt(100);
-  const tier=BADGE_ODDS[band].findIndex(weight=>(roll-=weight)<0);
-  return tier*12+randomInt(12);
+  return weights.findIndex(weight=>(roll-=weight)<0);
+}
+const rollActivityBadge=band=>weightedIndex(ACTIVITY_BADGE_ODDS[band])*12+randomInt(12);
+// Each chest rolls one badge stack, one XP stack and exactly one result
+// from its prize row. The shop renders these same tables for the player.
+const CHEST_LOOT=[
+  {badges:[85,15,0,0],cells:[100,0,0,0,0],
+    prizes:[{type:'coins',weight:100,min:150,max:300}]},
+  {badges:[35,65,0,0],cells:[0,100,0,0,0],
+    prizes:[{type:'coins',weight:100,min:400,max:700}]},
+  {badges:[0,0,70,30],cells:[0,0,70,30,0],
+    prizes:[{type:'none',weight:90},{type:'coins',weight:5,min:5000,max:5000},
+      {type:'hero',weight:5,min:20,max:20}]},
+  {badges:[0,0,25,75],cells:[0,0,0,50,50],
+    prizes:[{type:'hero',weight:50,min:30,max:50},{type:'coins',weight:30,min:50000,max:50000},
+      {type:'gems',weight:20,min:75,max:75}]}
+];
+const BADGE_ODDS=CHEST_LOOT.map(row=>row.badges);
+const rollBadge=k=>weightedIndex(BADGE_ODDS[k])*12+randomInt(12);
+const CHEST_PARTS=3,CHEST_CELLS=2;
+function heroPrize(g,spotlight){
+  const locked=spotlight?g.heroes.filter(h=>!h.stars):[];
+  const candidates=locked.length?locked:g.heroes;
+  return candidates[randomInt(candidates.length)];
 }
 function missionBadge(g,i,weekly){
   const cycle=weekly?g.week:g.day;
@@ -63,12 +85,23 @@ function openCrate(g,k){
   if(!Number.isInteger(k)||k<0||k>=4)return false;
   const wallet=k===1?'coins':'gems';
   if((!k&&!g.free)||g[wallet]<CHEST_COST[k])return false;
+  const table=CHEST_LOOT[k],b=rollBadge(k),c=weightedIndex(table.cells);
+  const pick=table.prizes[weightedIndex(table.prizes.map(p=>p.weight))];
+  const value=pick.type==='none'?0:pick.min===pick.max?pick.min:pick.min+randomInt(pick.max-pick.min+1);
+  const pull={k,b,c,type:pick.type,value,id:null,q:0,unlocked:false};
   if(!k)g.free=false;
   g[wallet]-=CHEST_COST[k];track(g,'pulls');
-  const id=k===3?featured(g):randomInt(60),q=[4,6,20,40][k],c=[0,1,2,3][k];
-  const b=rollBadge(k);
-  g.heroes[id].shards+=q;g.cells[c]+=2;addBadges(g,b,3);
-  return {id,q,c,b};
+  g.cells[c]+=CHEST_CELLS;addBadges(g,b,CHEST_PARTS);
+  if(pick.type==='hero'){
+    const h=heroPrize(g,k===3);
+    pull.id=h.id;
+    // The prize pays the full 20-shard cost. Existing shards are preserved.
+    // Never auto-promote a duplicate, even if it could afford another star.
+    h.shards+=value;
+    pull.unlocked=!h.stars&&starUp(h);
+    pull.q=value-(pull.unlocked?STARS[0]:0);
+  }else if(pick.type!=='none')g[pick.type]+=value;
+  return pull;
 }
 const QUESTS=[
   ['stages','Clear campaign stages',3,25],['wins','Win battles in any mode',5,40],
@@ -106,3 +139,4 @@ function donate(g){
   if(g.donated||g.coins<500||g.clan<0)return false;
   g.donated=true;g.coins-=500;g.tokens+=8;g.messages.unshift('You donated 500 coins · +8 tokens');return true;
 }
+
