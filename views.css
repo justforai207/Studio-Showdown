@@ -892,3 +892,145 @@
   .boardCount{font-size:1rem}
 }
 
+
+/* Supply Docks. The lower-right tile of sets.webp is the Port arena. */
+#app.docks,#app.dockScout{
+  background:linear-gradient(#101237ab,#21134842 42%,#130c35d6),url(assets/sets.webp) 100% 100%/200% 200%;
+}
+#app.dockScout{background-image:linear-gradient(120deg,#100e33d9,#231244a1),url(assets/sets.webp)}
+:is(.docks,.dockScout) header{gap:.72rem;background:linear-gradient(#0b0c25f5,#0e0f338c,transparent)}
+.portReset{display:flex;align-items:center;gap:.35rem;padding:.35rem .75rem;background:#10102cd9;border-radius:2rem;font-size:1rem}
+.portReset .timer{font-variant-numeric:tabular-nums;min-width:3.25rem}
+.portHelp{color:#aff8ff}
+.portBerths,.portSplit{
+  display:grid;min-height:0;flex:1;margin:0 calc(1rem + var(--e)) max(.65rem,env(safe-area-inset-bottom)) calc(1rem + var(--s));
+}
+.portBerths{grid-template-columns:repeat(3,1fr);gap:1rem;padding:.4rem 2.4vw .55rem;align-items:center}
+.portRoute{
+  --paint:#50f3e1;--horizon:#06b9ba;
+  position:relative;display:flex;flex-flow:column;align-items:center;justify-content:space-between;overflow:hidden;
+  padding:0 0 .88rem;height:min(100%,23rem);min-height:0;border-radius:1.1rem;
+  background:linear-gradient(#1b204f,#191436 80%);border:.12rem solid var(--paint);
+  box-shadow:0 .28rem 0 #120c2c,0 .38rem 1rem #08052099;
+}
+.portRoute1{--paint:#ffda57;--horizon:#ff7f3f}
+.portRoute2{--paint:#d89aff;--horizon:#9c54fc}
+.portSky{
+  width:100%;height:49%;position:relative;display:grid;place-items:center;
+  background:radial-gradient(ellipse at 50% 90%,var(--paint),transparent 70%),
+    linear-gradient(165deg,#151648 1%,var(--horizon) 115%);
+}
+.portSky:before,.portSky:after{content:"";position:absolute;inset:0}
+.portSky:before{
+  background:repeating-conic-gradient(from 15deg at 50% 82%,#fff2 0deg 8deg,transparent 9deg 21deg);
+  mask-image:linear-gradient(transparent,#000 60%);
+}
+.portSky:after{top:77%;background:linear-gradient(#d2ffffcb 1%,#2375be 5%,#1a3466 49%,#1a1b40 100%)}
+.portShip{width:95%;height:94%;color:var(--paint);z-index:1;filter:drop-shadow(0 .17rem .05rem #0e143674)}
+.portEmblem{
+  position:absolute;z-index:2;top:.7rem;right:.68rem;display:grid;place-items:center;
+  width:3.1rem;height:3.1rem;background:#191339d4;border-radius:50%;border:.12rem solid var(--paint);
+}
+.portEmblem .item{width:2.56rem}
+.portCaption small{color:var(--paint);text-transform:uppercase;letter-spacing:.09rem;font-size:1rem;margin-bottom:.22rem}
+.portCaption strong{display:block;font:700 1.12rem/1.17 Show,sans-serif;letter-spacing:-.035em}
+.portPath{display:flex;width:76%;gap:.24rem}
+.portPath i{flex:1;height:.33rem;border-radius:.22rem;background:#524c7f}
+.portPath i.won{background:var(--paint);box-shadow:0 0 .36rem var(--horizon)}
+.portProgress{font-size:.95rem;color:#c6cbee}
+.portEnter{
+  width:83%;border-radius:2rem;padding:.62rem 0;color:#181436;text-shadow:none;font:700 .98rem/1.2 Show,sans-serif;
+  background:linear-gradient(#fff5,transparent),var(--paint);box-shadow:inset 0 .14rem 0 #fff7,0 .17rem .1rem #080b25;
+}
+.portEnter .ico{width:1rem;filter:none}
+.portLeft{font-size:1rem}
+.portRoute:disabled{opacity:1;filter:saturate(.65)}
+.portSplit{grid-template-columns:32% minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.75rem}
+.portList,.portChart{
+  background:#0d0f31db;border:1px solid #b6d8ff55;border-radius:1rem;box-shadow:0 .24rem .77rem #09092080;
+}
+.portList{padding:.4rem;scroll-padding:.4rem;scrollbar-color:#6bdaec88 transparent}
+.portTier{
+  width:100%;height:4.17rem;display:flex;align-items:center;gap:.56rem;
+  padding:.28rem .42rem;text-align:left;border-radius:.72rem;border:.1rem solid #c2d3ff24;
+  background:linear-gradient(112deg,#373363,#21214c);
+}
+.portTier+.portTier{margin-top:.32rem}
+.portTier.sealed{background:linear-gradient(112deg,#29264e,#1d1c40);color:#deddf9}
+.portTier[aria-pressed=true]{
+  background:linear-gradient(110deg,#126fa0,#29317a);border-color:#84fcff;
+  box-shadow:inset .18rem 0 #88faff,inset 0 0 .65rem #32c9eb59;color:white;
+}
+.portNumeral{
+  width:2.9rem;flex:none;height:3.25rem;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:linear-gradient(#fff6,transparent 65%),var(--edge);color:#191639;text-shadow:none;
+  font:700 1.3rem/1 Show,sans-serif;clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);padding-bottom:.32rem;
+}
+.portNumeral small{font: .8rem/1.15 Cond,sans-serif;color:inherit;text-transform:uppercase;letter-spacing:.06rem}
+.portTierName{font-size:1.18rem;flex:1;min-width:0}
+.portMeta{display:flex;align-items:center;gap:.34rem;margin-top:.17rem;white-space:nowrap}
+.portMeta b{font-size:.87rem;background:#080b28ae;color:var(--edge);border-radius:.29rem;padding:.13rem .3rem}
+.portMeta small{font-size:.9rem;display:flex;align-items:center;gap:.13rem;color:#dbd7f8}
+.portMeta .ico{width:.94rem;height:.94rem}
+.portTier.won .portMeta small{color:#5effc1}
+.portTier.open .portMeta small{color:#ffe770}
+.portChart{
+  overflow:hidden;display:flex;flex-direction:column;min-width:0;
+  background:linear-gradient(155deg,#272453f5,#21143ef7);border-color:#bfbeff6b;
+}
+.portIntel{
+  flex:1;display:flex;min-height:0;flex-direction:column;justify-content:space-between;padding:.72rem .92rem .48rem;
+  background:linear-gradient(#10133abd,#19193b88 50%,#221842),url(assets/sets.webp) 100% 100%/200% 200%;
+}
+.portHeadline,.portRewardTitle{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+.portHeadline h2{font-size:1.22rem}
+.portHeadline span{font-size:.99rem;display:flex;align-items:center;gap:.38rem}
+.portHeadline b{font-size:1.34rem;color:var(--gold);line-height:1.12}
+.portTeam{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45rem;margin:.35rem 0;min-height:0;flex:1;align-items:center;container-type:size}
+.portFace{display:flex;flex-direction:column;align-items:center;min-width:0;white-space:nowrap}
+.portFace .cpPortrait{width:min(100%,5.25rem);width:min(100%,calc(100cqh - 2.31rem),6.9rem);box-shadow:0 .19rem .28rem #120b30ad;flex:none}
+.portFace .cpPortrait b{font-size:.85rem}
+.portFace .cpPortrait small{font-size:.65rem}
+.portFace .cpPortrait em{font-size:.85rem;letter-spacing:-.1em;text-align:center;padding:.42rem .08rem .03rem 0;background:linear-gradient(transparent,#121127e6 55%)}
+.portFace>span+span{font-size:.98rem;line-height:1.12;margin-top:.19rem}
+.portFace>small{color:var(--edge);font-size:.86rem}
+.portHint{color:#e3e1ff;font-size:.98rem;line-height:1.2;text-align:center}
+.portRewards{padding:.55rem .92rem .58rem;border-top:1px solid #ffe6ff2b;background:#41356c73}
+.portRewardTitle h3{font-size:.97rem;color:#ffe587}
+.portRewardTitle span{font-size:.94rem;color:#e1d8fc}
+.portItems{display:flex;align-items:stretch;gap:.24rem;margin-top:.38rem}
+.portItems>div{
+  flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  background:#140f34a1;border-radius:.43rem;padding:.2rem .12rem .28rem;text-align:center;
+}
+.portItems>div.primary{background:linear-gradient(140deg,#085d7b,#213b71);box-shadow:inset 0 0 0 1px #5aefd994}
+.portItems strong{display:flex;align-items:center;justify-content:center;gap:.28rem;color:#fff;font-size:1.15rem}
+.portItems .item{width:1.77rem}
+.portItems small{margin-top:.1rem;font-size:.88rem;line-height:1.06;color:#f4f1ff}
+.portActions{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:.65rem;align-items:center;padding:.65rem .9rem;background:#151331}
+.portActions b{font-size:1.16rem;color:var(--mint)}
+.portActions small{font-size:.9rem;margin-top:.12rem}
+.portActions .pill{width:100%;min-height:2.95rem;font-size:1.21rem;padding:.35rem}
+.portActions .pill:disabled{opacity:.8;background:#454368;border-color:#70688f;filter:none;color:#dfd8f4}
+@media(max-aspect-ratio: 19/10){
+  .portBerths{padding-inline:.35rem}
+  .portSplit{gap:.5rem}
+  .portTier{gap:.39rem;padding-inline:.3rem}
+  .portNumeral{width:2.45rem}
+  .portMeta{gap:.26rem}
+  .portMeta b,.portMeta small{font-size:.82rem}
+  .portIntel,.portRewards,.portActions{padding-inline:.62rem}
+  .portHeadline h2{font-size:1.08rem}
+  .portFace>span+span{font-size:.9rem}
+  .portItems small{font-size:.81rem}
+}
+@media(prefers-reduced-motion:no-preference){
+  .portShip{animation:portFloat 4.6s ease-in-out infinite}
+  .portRoute1 .portShip{animation-delay:-1.7s}
+  .portRoute2 .portShip{animation-delay:-3.2s}
+  .portFace{animation:portReveal .2s ease-out backwards}
+}
+@keyframes portReveal{from{opacity:.55;transform:scale(.95)}}
+@keyframes portFloat{0%,100%{transform:translateY(.06rem) rotate(-.75deg)}50%{transform:translateY(-.18rem) rotate(.75deg)}}
+
+

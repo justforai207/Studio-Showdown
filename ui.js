@@ -29,7 +29,9 @@ function popup(title,body,closable=true){
     body=body.replace('Three-star clears unlock quick fights.',
       'Normal costs 3 stamina. Next opens your lineup. Three stars unlock Raid for the same cost as Battle. Every win rolls 2–4 badges from the displayed pool.')
       .replace('including quick fights. Each stage gets three attempts at 00:00 UTC and one optional 10-diamond refresh per day after the three are used.',
-      'including raids. Each Elite stage has three shared attempts per day, resetting at 00:00 UTC.');
+      'including raids. Each Elite stage has three shared attempts per day, resetting at 00:00 UTC.')
+      .replace('The drop bands improve at levels 20, 35 and 50.',
+      'Each ship has seven tiers and three tries per UTC day. Win once to raid that tier and unlock the next. Raids, losses and retreats use one try each. Skill Points go to your skill tokens.');
   }
   if(body.includes('class="loot"')&&battlePrizes(title,body))return;
   // Failed attacks have no per-battle loot. Give a final, useful status
@@ -103,6 +105,7 @@ function refreshClocks(){
   const el=document.querySelector('#stam');if(el)el.textContent=G.stamina+'/'+staminaCap(G);
   if(V.page==='home'&&app.classList.contains('home'))refreshPips();
   updateCampaignControls();
+  refreshDockControls(now);
   if(typeof refreshArenaClocks==='function')refreshArenaClocks(now);
   if(typeof refreshWarClock==='function')refreshWarClock(now);
   checkSettlements();
@@ -235,7 +238,7 @@ function readPrize(text){
   const known={
     coins:['Coins',item(29),1,'coins'],diamonds:['Diamonds',item(30),4,'gems'],
     'profile XP':['Profile XP',xpChip,2,'xp'],'XP each':['XP per hero',icon('team'),1],
-    'skill tokens':['Skill tokens',item(4),2],rating:['Rating',item(17),3],
+    'skill tokens':['Skill tokens',item(4),2],'skill points':['Skill Points',item(4),2],rating:['Rating',item(17),3],
     medals:['Arena Tokens',arenaToken,4,'medals'],'war points':['War points',item(23),3],
     stamina:['Stamina',item(31),1]
   };
@@ -265,7 +268,8 @@ function battlePrizes(title,body){
   const duel=V.m?.type==='arena'?V.m.result:null;
   const hit=V.m?.type==='war'?V.m.result:null;
   const kicker=hit?'War · '+num(hit.damage)+' DMG · '+(hit.hp?Math.ceil(hit.hp*100/hit.max)+'% HP':'Cleared'):duel?'Arena · #'+duel.before+' → #'+duel.after:'';
-  showPrizes(title,cards,{before:preFight,kicker,summary:stats?.outerHTML||'',actions,quick:!stats});
+  const dock=validDock(V.m)?titleFor(V.m)+' · Raid ready':'';
+  showPrizes(title,cards,{before:preFight,kicker:dock||kicker,summary:stats?.outerHTML||'',actions,quick:!stats});
   preFight=null;return true;
 }
 function walletToken(key){
@@ -621,6 +625,10 @@ function warSquad(){
 // phase install the Campaign and Arena routes, retaining all other modes.
 function installCampaign(){
   warmStandings();
+  const previousClears=G.dockClears;
+  if(dockProgress(G)!==previousClears)save();
+  views.docks=dockHarbor;
+  views.dockScout=dockScoutView;
   const otherSquad=views.squad,otherFight=A.fight,otherAdvance=A.advance;
   views.intel=intelScreen;
   views.leaders=leaderboards;
@@ -628,6 +636,7 @@ function installCampaign(){
   views.warLog=warLogPage;
   const otherChoose=A.choose;
   A.choose=(type,n,season)=>{
+    if(type==='docks')return A.dockShip(n);
     if(type==='war'||type==='warDefense')return toast('Choose an active war slot');
     if(type!=='arena'&&type!=='defense')return otherChoose(type,n);
     if(modal.firstChild||V.page!=='arena')return;
@@ -662,6 +671,11 @@ function installCampaign(){
   A.fight=()=>{
     if(V.page!=='squad'||!app.classList.contains('squad')||modal.firstChild)return;
     if(V.m.type==='campaign'&&!campaignSquadReady(G,V.squad))return;
+    if(V.m.type==='docks'){
+      if(!campaignSquadReady(G,V.squad))return toast('Choose five unlocked heroes');
+      if(!spendAttempt(G,V.m))return toast(canPlay(G,V.m)||'Choose the tier again');
+      G.party=V.squad.slice();G.played++;save();startBattle(V.m);return;
+    }
     if(V.m.type==='warDefense'){
       if(V.m.start!==G.social.war?.start)return back();
       const why=setWarDefense(G,V.m.seat,V.squad);
@@ -700,4 +714,175 @@ function installCampaign(){
   };
 }
 window.addEventListener('DOMContentLoaded',installCampaign,{once:true});
+
+
+// Supply Docks · three independent routes, one shared selector.
+const DOCK_GOODS=['Energy Consumables','Coins','Skill Points'];
+const dockTries=n=>`${DOCK_LIMIT-G.docks[n]}/${DOCK_LIMIT} Daily Tries`;
+const dockMission=()=>({type:'docks',n:V.ship,tier:V.tier});
+const dockColor=t=>t.grade==='Green +1'?'#95f89c':t.grade==='Blue +2'?'#aaeefe':COLORS[t.rank];
+
+// Small vector ship silhouettes sit over the existing Port scenery. All
+// currency, badge and enemy images still come from the installed atlases.
+function dockVessel(n){
+  const cabins=[
+    `<path fill="#e7ffff" d="M44 96V55H52V35H69V55H89V96Z"/>
+     <path fill="#ff6750" d="M50 35H71V43H50ZM38 54H95V60H38Z"/>
+     <path fill="#48deff" d="M50 66H64V77H50ZM71 66H83V77H71Z"/>
+     <path fill="currentColor" d="M98 88V55H147V88ZM154 88V66H199V88Z"/>
+     <path stroke="#1b4775" stroke-width="3" d="M108 62V81M119 62V81M130 62V81M140 62V81M165 72V82M177 72V82M188 72V82"/>
+     <path d="M154 60V18L212 48V66M155 33L198 48M153 23L118 49" fill="none"/>
+     <path d="M46 27Q27 24 24 14M70 26Q56 20 56 14" stroke-width="7" stroke="#fff" opacity=".54"/>`,
+    `<path d="M123 10V96M67 34V99M171 96L218 84M123 22L42 94M124 24L209 87" fill="none"/>
+     <path fill="#fff8cd" d="M117 29Q91 55 99 79L163 83Q154 57 161 31ZM70 48L92 45Q77 62 84 84L48 87Q46 63 70 48ZM175 46L180 79L207 79Z"/>
+     <path fill="currentColor" d="M123 9L85 14L99 21L123 19ZM69 34L38 37L67 43ZM106 47Q90 68 99 79L163 83L159 72L106 70Z"/>
+     <path fill="#f60" stroke-width="2.5" d="M132 38L136 47L146 48L138 55L139 65L131 60L122 64L124 54L117 47L127 46Z"/>`,
+    `<path fill="#d8caff" d="M43 91L56 54H87V35H106V57H142L178 90Z"/>
+     <path fill="currentColor" d="M51 53H142L152 62H50ZM102 48V17L132 31L105 36Z"/>
+     <path fill="#122e77" d="M62 68H94V80H58ZM103 68H137L148 80H103Z"/>
+     <path d="M37 30L68 12Q83 46 51 46Z" fill="#fff"/>
+     <path d="M53 27L42 14M67 38L71 53M167 42L181 74M182 59L202 69"/>
+     <path fill="currentColor" d="M184 30L192 39L184 48L176 39ZM208 47L214 54L208 61L201 54Z"/>`
+  ];
+  return `<svg viewBox="0 0 240 150" class="portShip" aria-hidden="true">
+    <g stroke="#101939" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      ${cabins[n]}
+      <path fill="#263e6f" d="M20 87L145 87L167 78L228 76L198 119L47 125Z"/>
+      <path fill="currentColor" d="M25 96L161 94L220 87L201 111L43 117Z"/>
+      <path stroke="#fff" stroke-width="2" d="M32 99L154 97L210 91"/>
+      ${[54,74,94,114,134,154,174].map(x=>`<circle cx="${x}" cy="${x>150?101:105}" r="4" fill="#fffddb" stroke-width="3"/>`).join('')}
+      <path d="M30 121L69 127L99 123L128 126L185 118L201 119L229 111L216 123L160 135L73 138Z" fill="#29beed" stroke-width="2"/>
+      <path stroke="white" d="M14 119L61 126L100 123L124 127L186 117L203 119L235 108M34 135H60M99 134L150 131M173 136L209 130"/>
+    </g></svg>`;
+}
+function dockHeader(title){
+  return screenHeader(title,`<span class="portReset">${icon('clock')} Resets in ${clock()}</span>`+
+    btn(icon('help'),'dockHelp','round portHelp'));
+}
+function dockHarbor(){
+  const cleared=dockProgress(G),locked=G.level<8;
+  return dockHeader('Supply Docks')+`<div class="portBerths" data-dock-day="${G.day}">${DOCKS.map((name,n)=>
+    btn(`<span class="portSky">${dockVessel(n)}<i class="portEmblem">${item([26,29,4][n])}</i></span>
+      <span class="portCaption"><small>${name}</small><strong>${DOCK_GOODS[n]}</strong></span>
+      <span class="portPath">${DOCK_TIERS.map((t,i)=>`<i class="${i<cleared[n]?'won':''}"></i>`).join('')}</span>
+      <span class="portProgress">${cleared[n]}/7 tiers cleared</span>
+      <span class="portEnter">${locked?icon('lock')+' Profile level 8':'Scout tiers '+icon('next')}</span>
+      <span class="portLeft">${dockTries(n)}</span>`,
+      'dockShip:'+n,'portRoute portRoute'+n,locked)).join('')}</div>`;
+}
+function dockTierList(cleared){
+  return `<nav class="portList scroll keep" aria-label="Difficulty tiers">
+    ${DOCK_TIERS.map((t,i)=>{
+      const done=i<cleared,locked=i>cleared,selected=i===V.tier;
+      const status=done?'Raid Ready':locked?'Locked':'Unlocked';
+      return `<button class="portTier ${done?'won':locked?'sealed':'open'}" style="--edge:${dockColor(t)}"
+        aria-pressed="${selected}" data-do="dockTier:${i}">
+        <span class="portNumeral"><small>Tier</small>${t.roman}</span>
+        <span class="portTierName">${t.name}<span class="portMeta"><b>${t.grade}</b>
+        <small>${icon(done?'check':locked?'lock':'play')}${status}</small></span></span>
+      </button>`;
+    }).join('')}
+  </nav>`;
+}
+function dockFace(u,i){
+  const [x,y,z]=cpFoeCrops[u.foe];
+  const detail=`${u.name} · Level ${u.level} · ${u.grade} · ${u.stars} stars`;
+  return `<button class="portFace" style="--edge:${dockColor(u)}" data-do="dockFoe:${i}" aria-label="${detail}">
+    <span class="cpPortrait" style="--crop:translate(${x}%,${y}%) scale(${z})">
+    ${sprite('foe',u.foe,'cpFoe')}<b>Lv ${u.level}</b>${u.boss?'<small>BOSS</small>':''}<em>${stars(u.stars)}</em></span>
+    <span>${u.name}</span><small>${u.grade}</small></button>`;
+}
+function dockManifest(m){
+  const d=dockLoot(G,m);
+  const coin=[item(29),d.coins,'Coins'],points=[item(4),d.tokens,'Skill Points'];
+  const cells=d.cells.map(([id,q])=>[item(24+id),q,CELLS[id]]);
+  const items=m.n===0?[...cells,coin,points]:m.n===1?[coin,points,...cells]:[points,coin,...cells];
+  items.push([badgeSprite(d.badge),d.count,BADGES[d.badge]]);
+  return `<div class="portRewards">
+    <div class="portRewardTitle"><h3>Victory rewards</h3><span>+${d.xp} Profile XP &nbsp; · &nbsp; +${d.hxp} XP per hero</span></div>
+    <div class="portItems">${items.map(([art,qty,label],i)=>`<div class="${i<cells.length&&m.n===0||i===0?'primary':''}">
+      <strong>${art} ${num(qty)}</strong><small>${label}</small></div>`).join('')}</div></div>`;
+}
+function dockScoutView(){
+  const m=dockMission(),t=DOCK_TIERS[m.tier],n=m.n;
+  const why=dockAccess(G,m),cleared=dockProgress(G)[n],locked=m.tier>cleared;
+  const [crew]=wavesFor(G,m),hint=DOCK_CREWS[n][m.tier][1];
+  return dockHeader(DOCKS[n]+' · Tier Scout')+`<div class="portSplit" data-dock-day="${G.day}">
+    ${dockTierList(cleared)}
+    <section class="portChart" aria-live="polite">
+      <div class="portIntel">
+        <div class="portHeadline"><h2>Tier ${t.roman} · ${t.name}</h2>
+          <span>Enemy Team Power <b>${num(teamPower(crew))}</b></span></div>
+        <div class="portTeam">${crew.map(dockFace).join('')}</div>
+        <div class="portHint">${hint}</div>
+      </div>
+      ${dockManifest(m)}
+      <div class="portActions"><div><b>${dockTries(n)}</b>
+        <small>${locked?'Clear Tier '+DOCK_TIERS[m.tier-1].roman+' first':why?'Reset at 00:00 UTC':m.tier<cleared?'1 try per clear':'Win to unlock Raid'}</small></div>
+        ${pill(icon('play')+' Battle','dockBattle','green',!!why)}
+        ${pill((m.tier<cleared?'':icon('lock'))+' Raid','dockRaid','',!!why||m.tier>=cleared)}
+      </div>
+    </section></div>`;
+}
+function refreshDockControls(now){
+  const squad=V.page==='squad'&&V.m?.type==='docks';
+  if(!squad&&V.page!=='dockScout'&&V.page!=='docks')return;
+  if(!app.classList.contains(V.page))return; // Battle owns the screen.
+  if(G.day<Math.floor(now/86400000)){tick(G,now);save()}
+  if(squad){
+    const fight=app.querySelector('[data-do="fight"]');
+    if(fight){
+      fight.disabled=!!canPlay(G,V.m)||!campaignSquadReady(G,V.squad);
+      const title=G.docks[V.m.n]>=DOCK_LIMIT?'No tries left':'Fight';
+      if(fight.textContent!==title)fight.textContent=title;
+    }
+  }else{
+    const list=app.querySelector('[data-dock-day]');
+    if(list&&+list.dataset.dockDay!==G.day)render(true);
+  }
+}
+function focusDockTier(){
+  const list=app.querySelector('.portList'),row=list?.querySelector('[aria-pressed="true"]');
+  if(row)row.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+A.dockHelp=()=>popup('Supply Docks',`<p>Each ship has three daily tries shared across all seven tiers. They refill at 00:00 UTC. No stamina required.</p>
+  <p>Tap a tier to scout its single wave. Tap an enemy for skills and counters. Battle opens squad selection. Deploying spends one try, even if you lose or retreat.</p>
+  <p>Any win unlocks the next tier on that ship. Raid spends one try for an instant clear of a beaten tier. Your current squad gets the XP.</p>
+  <p>The Cargo Barge carries Energy Consumables, the Bullion Ferry carries Coins and the Script Ship awards Skill Points. Spend those tokens in Hero File → Skills. Bonus badges rotate daily.</p>`);
+A.dockShip=value=>{
+  const ship=Number(value);
+  if(V.page!=='docks'||modal.firstChild||!validDock({type:'docks',n:ship,tier:0}))return;
+  if(G.level<8)return toast('Unlocks at profile level 8');
+  go('dockScout',{ship,tier:Math.min(DOCK_TIERS.length-1,dockProgress(G)[ship])});
+  focusDockTier();
+};
+A.dockTier=value=>{
+  const tier=Number(value);
+  if(V.page!=='dockScout'||modal.firstChild||!validDock({...dockMission(),tier}))return;
+  V.tier=tier;render(true);focusDockTier();
+};
+A.dockFoe=i=>{
+  if(V.page!=='dockScout')return;
+  const u=dockWave(dockMission())[+i];if(!u)return;
+  popup(u.name,`<div class="row"><h3>${u.job} · Lv ${u.level}</h3><strong style="color:${dockColor(u)}">${u.grade} · ${stars(u.stars)}</strong></div>
+    <div class="row"><span>HP ${num(u.hp)}</span><span>ATK ${u.atk}</span><span>DEF ${u.def}</span><span>SPD ${u.spd}</span><span class="gold">Power ${num(u.power)}</span></div>`+
+    enemyAdvice(u)+enemyMoves(u));
+};
+A.dockBattle=()=>{
+  if(V.page!=='dockScout'||modal.firstChild)return;
+  const m=dockMission(),why=canPlay(G,m);
+  if(why)return toast(why);
+  go('squad',{m,squad:G.party.slice()});
+};
+A.dockRaid=()=>{
+  if(V.page!=='dockScout'||fanfare||modal.firstChild&&!modal.querySelector('.prizeStage.banked'))return;
+  const m=dockMission(),before=walletSnapshot(),drops=raidDock(G,m);
+  if(!drops)return toast(dockAccess(G,m,true)||'Choose five unlocked heroes');
+  closePopup();save();
+  const actions=dockAccess(G,m,true)?'':pill('Raid again','dockRaid','green');
+  showPrizes('Raid · Tier '+DOCK_TIERS[m.tier].roman,drops.map(readPrize),{
+    before,actions,quick:true,kicker:DOCKS[m.n]+' · '+dockTries(m.n)
+  });
+  render(true);
+};
 

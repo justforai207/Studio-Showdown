@@ -54,6 +54,63 @@ function raidCampaign(g,m,ids){
   return reward(g,m,g.party,3);
 }
 
+// Scale the XP stored in each cargo manifest, not the raw number of cells.
+// Each pair is [consumable ID, quantity]. Tier I holds 3,000 XP.
+const DOCK_CARGO=[
+  [[0,6],[1,12]], //  3,000
+  [[1,14],[2,2]], //  4,780
+  [[1,7],[2,7]],  //  7,490
+  [[2,9],[3,1]],  // 11,050
+  [[2,3],[3,4]],  // 16,150
+  [[3,3],[4,1]],  // 24,200
+  [[3,2],[4,2]]   // 34,800
+];
+function dockLoot(g,m){
+  if(!validDock(m))throw new RangeError('Unknown Supply Docks tier');
+  const {n,tier}=m,{scale}=DOCK_TIERS[tier];
+  // Preserve the extra badge, training and battle XP drops. Rotate all 12
+  // badges of each colour through the port, with a stable preview each day.
+  const band=[0,1,1,2,2,3,3][tier];
+  const bonusCell=[0,1,1,2,2,3,4][tier];
+  return {
+    coins:n===1?Math.round(5000*scale):350,
+    tokens:n===2?Math.round(24*scale):2,
+    cells:n===0?DOCK_CARGO[tier]:[[bonusCell,1]],
+    badge:12*band+(g.day+4*n+tier)%12,count:3+band,
+    xp:45,hxp:65
+  };
+}
+// Match the results to the paid run. The battle can finish after the UTC
+// reset, so lock in the displayed loot when deploying, not at victory.
+const dockRuns=new WeakMap();
+function beginDockRun(g,m){
+  dockRuns.set(g,{mission:m,n:m.n,tier:m.tier,loot:dockLoot(g,m)});
+  g.docks[m.n]++;
+}
+function finishDockRun(g,m,party,stars){
+  const run=dockRuns.get(g);
+  if(!run||run.mission!==m||run.n!==m.n||run.tier!==m.tier)return [];
+  dockRuns.delete(g);
+  if(!Number.isInteger(stars)||stars<1||stars>3)return [];
+  const cleared=dockProgress(g);
+  cleared[m.n]=Math.max(cleared[m.n],m.tier+1);
+  const {coins,tokens,cells,badge,count,xp,hxp}=run.loot;
+  const supplies=cells.map(([id,qty])=>{
+    g.cells[id]+=qty;
+    return qty+' × '+CELLS[id];
+  });
+  const money=coins+' coins',points=tokens+' skill points';
+  const out=m.n===0?[...supplies,money,points]:m.n===1?[money,...supplies,points]:[points,money,...supplies];
+  g.coins+=coins;g.tokens+=tokens;
+  track(g,'wins');giveProfile(g,xp);
+  party.forEach(id=>addHeroXP(g.heroes[id],hxp));
+  return [...out,addBadges(g,badge,count),xp+' profile XP',hxp+' XP each'];
+}
+function raidDock(g,m){
+  if(dockAccess(g,m,true)||!campaignSquadReady(g,g.party)||!spendAttempt(g,m))return null;
+  return reward(g,m,g.party,3);
+}
+
 function canCraftBadge(g,h,s){
   const plan=CAST[h.id]?.recipes[h.rank]?.[s];
   return !!(plan&&h.stars&&!(h.bits&(1<<s))&&plan.every(([id,q])=>badgeCount(g,id)>=q));

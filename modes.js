@@ -14,6 +14,93 @@ const STORIES=[
 ];
 const FOES=['Beam Imp','Camerabot','Jelly Jaw','Scarlet Guard','Nightwing','Shade Weaver','Shogun','Bone Archer','Glacier Toad','Gargoyle','Cinder King','Brass Titan','Reef Terror','Solar Fang','Final Cut'];
 const DOCKS=['Cargo Barge','Bullion Ferry','Script Ship'];
+const DOCK_LIMIT=3;
+// Missions use zero-based ship and tier indices. Rank is the combat/portrait
+// family. The Port has two extra grades without changing the hero rank IDs.
+const DOCK_TIERS=[
+  {roman:'I',  name:'Recruit',       level:10,grade:'Grey',      rank:0,stars:1,scale:1,   stats:[127,23,11]},
+  {roman:'II', name:'Deckhand',      level:18,grade:'Green',     rank:1,stars:2,scale:1.6, stats:[215,42,17]},
+  {roman:'III',name:'Quartermaster', level:26,grade:'Green +1',  rank:1,stars:2,scale:2.5, stats:[283,59,22]},
+  {roman:'IV', name:'First Mate',    level:35,grade:'Blue',      rank:2,stars:3,scale:3.8, stats:[408,88,33]},
+  {roman:'V',  name:'Captain',       level:45,grade:'Blue +1/+2',rank:3,stars:4,scale:5.5, stats:[484,110,43]},
+  {roman:'VI', name:'Commodore',     level:53,grade:'Purple',    rank:4,stars:4,scale:8,   stats:[590,149,61]},
+  {roman:'VII',name:'Admiral',       level:60,grade:'Purple +1', rank:5,stars:5,scale:11.5,stats:[770,198,83]}
+];
+// Each entry pairs a fixed five with the interaction to watch on the scout.
+// Grey squads rely on basics and ultimates only. Bosses retain control resistance.
+const DOCK_CREWS=[
+  [
+    [[2,8,0,4,1], 'Glacier Toad slows the front line before the freeze.'],
+    [[2,7,8,3,0], 'Jelly Jaw spreads poison for Bone Archer’s volley.'],
+    [[3,5,4,0,8], 'Shade Weaver curses your carry for Nightwing.'],
+    [[6,2,8,9,7], 'Cleanse the slow before Glacier Toad unleashes Sleet Barrage.'],
+    [[12,2,8,0,4], 'Reef Terror weakens reality for Beam Imp’s flare.'],
+    [[10,1,2,7,0], 'Cleanse stacked burns before Cinder King casts Caldera Tide.'],
+    [[12,6,5,0,8], 'Disrupt Reef Terror before the magic burst and freeze.']
+  ],[
+    [[3,2,4,7,6], 'Two armor breakers open the front line for Jelly Jaw.'],
+    [[6,9,3,1,4], 'Shogun and Gargoyle protect the backline attackers.'],
+    [[2,3,9,7,1], 'Bone Archer marks your back line for Camerabot.'],
+    [[6,3,5,4,7], 'Break the double taunt to reach Shade Weaver.'],
+    [[11,3,7,9,1], 'Brass Titan exploits broken armor behind a healing ward.'],
+    [[13,6,4,1,7], 'Two marks set up Solar Fang’s execution.'],
+    [[11,6,9,13,7], 'Break the armored wall before Solar Fang hunts marked allies.']
+  ],[
+    [[3,5,4,1,0], 'Camerabot wounds the back line for Nightwing to finish.'],
+    [[6,0,5,2,8], 'Beam Imp and Shade Weaver drain your most charged hero.'],
+    [[6,8,1,4,7], 'A trap stalls your fastest hero while two snipers take aim.'],
+    [[3,5,9,0,1], 'Protect your strongest hero from both curse and mark.'],
+    [[13,6,5,1,9], 'Silence stalls your response to Solar Fang’s marked strike.'],
+    [[14,3,5,4,8], 'Cleanse Final Cut’s curses before Nightwing dives.'],
+    [[14,10,5,9,0], 'Stop the curse and burn combo before the two bosses cast.']
+  ]
+];
+// Fine tune the late boss pairings. Two burn sources need less raw damage
+// than the more defensive crews to threaten a similarly trained squad.
+const DOCK_TUNING=[
+  [1,1,1,1,1.07,.92,1.14],
+  [1,1,1,1,1,1.12,1],
+  [1,1,1,1.17,.98,1,.92]
+];
+function validDock(m){
+  return m?.type==='docks'&&Number.isInteger(m.n)&&m.n>=0&&m.n<DOCKS.length&&
+    Number.isInteger(m.tier)&&m.tier>=0&&m.tier<DOCK_TIERS.length;
+}
+// Highest cleared count per ship. Never mix permanent unlocks with g.docks,
+// which the original save loop resets at UTC midnight.
+function dockProgress(g){
+  const old=g.dockClears,ok=n=>Number.isInteger(n)&&n>=0&&n<=DOCK_TIERS.length;
+  if(!Array.isArray(old)||old.length!==DOCKS.length||!DOCKS.every((_,i)=>ok(old[i])))
+    g.dockClears=DOCKS.map((_,i)=>Array.isArray(old)&&ok(old[i])?old[i]:0);
+  return g.dockClears;
+}
+function dockAccess(g,m,raid=false){
+  if(!validDock(m))return 'Select a ship and tier';
+  if(g.level<8)return 'Supply Docks unlocks at profile level 8';
+  if(g.day<utcDay())tick(g);
+  const cleared=dockProgress(g)[m.n];
+  if(m.tier>cleared)return 'Clear Tier '+DOCK_TIERS[m.tier-1].roman+' first';
+  if(raid&&m.tier>=cleared)return 'Win a battle on this tier first';
+  return g.docks[m.n]>=DOCK_LIMIT?'No daily tries left · Resets at 00:00 UTC':'';
+}
+function dockWave(m){
+  if(!validDock(m))throw new RangeError('Unknown Supply Docks tier');
+  const t=DOCK_TIERS[m.tier], [hp,atk,def]=t.stats;
+  return arrange(DOCK_CREWS[m.n][m.tier][0].map((id,i)=>{
+    const u=enemy(id,t.level,id>=10);
+    const tank=u.role==='Tank',ranged=u.role==='DPS';
+    const grade=m.tier===4?(i<2?'Blue +2':'Blue +1'):t.grade;
+    const boost=(u.boss?1.18:1)*(grade==='Blue +2'?1.09:1)*DOCK_TUNING[m.n][m.tier];
+    // Keep kit-level values identical to the existing enemy skill guide.
+    u.hp=Math.round(hp*boost*(tank?1.48:ranged?.91:1));
+    u.atk=Math.round(atk*boost*(tank?.83:ranged?1.21:1));
+    u.def=Math.round(def*boost*(tank?1.42:1));
+    u.spd=Math.round(u.spd+2*m.tier);
+    u.opening=Math.min(u.opening,4+6*m.tier);
+    const power=Math.round(u.hp+5*u.atk+3*u.def+.6*u.spd+(t.rank?6:4));
+    return {...u,grade,level:t.level,rank:t.rank,stars:t.stars,power};
+  }));
+}
 const chapterOf=n=>Math.floor(n/15);
 const nodeName=n=>(chapterOf(n)+1)+'–'+(n%15+1);
 // Keep the original stage-to-hero permutation. No rotation or random focus.
@@ -107,7 +194,6 @@ function dockBand(level){return level<20?0:level<35?1:level<50?2:3}
 function activityBadge(g,m){
   const band=dockBand(g.level);
   switch(m.type){
-    case 'docks':return [rollActivityBadge(band),3+band];
     case 'arena':return [rollActivityBadge(Math.min(3,g.tier)),2];
     case 'raid':return [rollActivityBadge(Math.min(3,band+1)),4];
     case 'war':return [rollActivityBadge(Math.min(3,band+1)),2];
@@ -123,6 +209,7 @@ function unlocked(g,n,elite){
 }
 function titleFor(m){
   const n=m.n;
+  if(validDock(m))return DOCKS[n]+' · Tier '+DOCK_TIERS[m.tier].roman;
   return {campaign:(m.elite?'Elite ':'Stage ')+nodeName(n)+' · '+CHAPTERS[chapterOf(n)],tower:'Studio Tower · Floor '+(n+1),
     raid:'Boss Raid · '+FOES[n],docks:DOCKS[n],arena:'Arena · '+rivalName(n),war:'Clan War · '+rivalName(n),defense:'Arena Defense'}[m.type];
 }
@@ -218,11 +305,7 @@ function wavesFor(g,m){
     const pack=bossPack(n,g.level*1.24);pack[0].hp*=3;
     return [pack];
   }
-  if(m.type==='docks'){
-    // Cargo, bullion and scripts favor disruption, fortification and ranged damage.
-    const routes=[[4,1,2,5],[7,3,7,3],[0,6,5,6]];
-    return [FORMATIONS[routes[n][dockBand(g.level)]].map(id=>enemy(id,Math.min(80,g.level)+1))];
-  }
+  if(m.type==='docks')return [dockWave(m)];
   return stageWaves(n,m.elite);
 }
 function canPlay(g,m){
@@ -236,7 +319,7 @@ function canPlay(g,m){
     case 'raid':if(g.raids>=3)return 'Daily limit reached';break;
     case 'arena':if(g.fights>=5)return 'Out of Arena fights';break;
     case 'war':if(g.clan<0||g.wars>=3)return 'War attacks unavailable';break;
-    case 'docks':if(g.level<8||g.docks[m.n]>=3)return 'Docks unavailable';break;
+    case 'docks':return dockAccess(g,m);
   }
   return '';
 }
@@ -244,7 +327,7 @@ function spendAttempt(g,m){
   if(canPlay(g,m))return false;
   g.stamina-=costOf(m);
   if(m.type==='campaign'&&m.elite)g.attempts[m.n]++;
-  if(m.type==='docks')g.docks[m.n]++;
+  if(m.type==='docks')beginDockRun(g,m);
   if(m.type==='raid')g.raids++;
   if(m.type==='arena')g.fights++;
   if(m.type==='war')g.wars++;
@@ -262,6 +345,7 @@ function track(g,k,n=1){
   for(const bag of [g.daily,g.weekly])bag[k]=(bag[k]||0)+n;
 }
 function reward(g,m,party,stars){
+  if(m.type==='docks')return finishDockRun(g,m,party,stars);
   const win=stars>0, n=m.n, out=[];
   if(m.type==='arena'){
     const delta=win?Math.max(18,Math.min(65,Math.round(35+(g.people[n][3]-g.rating)*.09))):-8;
@@ -291,7 +375,6 @@ function reward(g,m,party,stars){
     }
     case 'tower':g.floor++;cell=Math.min(4,Math.floor(n/12));xp+=n;coins+=n*60;
       if(g.floor%10===0){g.gems+=100;tokens=20;qty=6;out.push('100 diamonds')}break;
-    case 'docks':cell=Math.min(4,Math.floor(g.level/12));if(!n)qty=8;if(n===1)coins=3000+g.level*200;if(n===2)tokens=24;break;
     case 'raid':tokens=8;coins=1700;g.gems+=20;out.push('20 diamonds');cell=Math.min(4,1+Math.floor(g.level/15));break;
     case 'arena':cell=1;break;
   }
@@ -303,3 +386,4 @@ function reward(g,m,party,stars){
   if(m.type==='campaign'&&!m.elite)return [...out,coins+' coins',qty+' × '+CELLS[cell]];
   return [...out,coins+' coins',xp+' profile XP',hxp+' XP each',qty+' × '+CELLS[cell],tokens+' skill tokens'];
 }
+
