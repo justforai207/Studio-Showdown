@@ -148,28 +148,28 @@ class Battle{
   }
   // Resolve shield absorption, reflection, kills and HUD events exactly
   // once per impact. Returned damage is actual HP lost, never overkill.
-  impact(u,v,damage,crit,periodic,ult){
+  impact(u,v,damage,crit,periodic,ult,beat=0){
     if(!v.hp||has(v,'immune'))return 0;
     const blocked=Math.min(v.shield,damage);
     v.shield-=blocked;
     const lost=Math.min(v.hp,damage-blocked);v.hp-=lost;
     u.dealt+=lost;
     if(v.hp)charge(v,periodic?1:v.role==='Tank'?9:5);
-    this.send('float',v,lost?(crit?'✦ ':'')+'−'+lost:'BLOCK',lost?(crit?'crit':'hurt'):'guard',u,periodic);
+    this.send('float',v,lost?(crit?'✦ ':'')+'−'+lost:'BLOCK',lost?(crit?'crit':'hurt'):'guard',u,periodic,blocked,beat);
     if(!v.hp){v.queued=false;this.send('ko',v,u,ult,null,periodic)}
     return lost;
   }
-  hit(u,v,n,dot=false,ult=false,magic=false){
+  hit(u,v,n,dot=false,ult=false,magic=false,beat=0){
     if(!v?.hp)return 0;
     if(has(v,'immune')||(!dot&&this.rand()<(has(u,'blind')?.58:ult?0:.036))){
-      this.send('float',v,'MISS','miss',u,dot);return -1;
+      this.send('float',v,'MISS','miss',u,dot,0,beat);return -1;
     }
     const crit=!dot&&this.rand()<(u.role==='DPS'?.16:.08);
     const defense=magic?v.reality*(1+mod(v,'reality')):v.def*(1+mod(v,'def'));
     const mul=(crit?1.65:1)*(has(v,'curse')?1.12:1)*(dot?1:65/(65+defense));
-    const lost=this.impact(u,v,Math.max(1,Math.round(n*mul)),crit,dot,ult);
+    const lost=this.impact(u,v,Math.max(1,Math.round(n*mul)),crit,dot,ult,beat);
     const rebound=!dot&&lost&&Math.round(mod(v,'reflect')*lost);
-    if(rebound&&u.hp)this.impact(v,u,rebound,false,false,false);
+    if(rebound&&u.hp)this.impact(v,u,rebound,false,false,false,beat);
     return lost;
   }
   apply(u,v,op,ult){
@@ -193,7 +193,7 @@ class Battle{
         const n=power()*(combo?1+op.bonus/100:1);
         let connected=false,loss=0;
         for(let k=0;k<(op.hits||1)&&v.hp&&u.hp;k++){
-          const d=this.hit(u,v,n,false,ult,op.magic);
+          const d=this.hit(u,v,n,false,ult,op.magic,k);
           if(d>=0){connected=true;loss+=d}
         }
         if(combo&&connected&&ult)say('COMBO +'+op.bonus+'%','good');
@@ -261,8 +261,9 @@ class Battle{
       u.busy=.24;
       if(peers.length){
         const victim=peers[Math.floor(this.rand()*peers.length)];
-        this.send('act',u,victim,0);
+        this.send('act',u,victim,0,new Map([['charm',[victim]]]));
         this.hit(u,victim,u.atk*.7*(1+mod(u,'atk')));
+        this.send('castEnd',u);
       }else this.send('float',u,'DAZED','bad',u);
       return;
     }
@@ -271,7 +272,9 @@ class Battle{
       if(!targets.has(group))targets.set(group,recipients(group,u,allies,enemies,fallen));
     }
     const aim=targets.get(move.target)[0]||u;
-    this.send('act',u,aim,slot);
+    // Pass the resolved groups to the stage. A cast can heal a different
+    // ally, energize the team and hit an opponent in the very same turn.
+    this.send('act',u,aim,slot,targets);
     if(ult){u.energy=0;u.queued=false}
     else{
       charge(u,slot===1?7:5);
@@ -279,14 +282,15 @@ class Battle{
     }
     u.busy=ult?.43:.24;
     const level=Math.min(u.level||1,u.skills?.[slot]||1),missed=new Set();
-    for(const raw of move.ops){
+    operations: for(const raw of move.ops){
       const op=trainedOp(raw,level);
       for(const v of targets.get(op.to||move.target)){
-        if(!u.hp)return;
+        if(!u.hp)break operations;
         if(!v.hp&&op.type!=='revive'||missed.has(v)&&op.type!=='damage')continue;
         if(this.apply(u,v,op,ult)===false)missed.add(v);
       }
     }
+    this.send('castEnd',u);
   }
   tickEffects(u){
     for(const f of u.fx){
@@ -341,3 +345,4 @@ class Battle{
     }
   }
 }
+

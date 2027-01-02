@@ -83,6 +83,14 @@ function render(keep=false){
   const html=views[V.page]();
   app.innerHTML=V.page==='shop'&&V.tab===2?html.replaceAll(' medals',' tokens'):
     V.page==='profile'?html.replace('150 clans',G.social.clubs.length+' clans'):html;
+  if(V.page==='profile'){
+    const legacy=app.querySelector('[data-do="sound"]');
+    if(legacy){
+      legacy.closest('.row').insertAdjacentHTML('beforebegin',audioControls());
+      legacy.remove();
+    }
+    AudioEngine.sync();
+  }
   const scroll=app.querySelector('.keep');if(scroll&&y)scroll.scrollTop=y;
   if(V.page==='home'){
     const c=app.querySelector('.city');
@@ -118,14 +126,14 @@ function home(){
   const stops=[['Campaign','map',12,47],['Arena','arena',21,72],['Crates & Shop','shop:0',36,50],['Supply Docks','docks',51,72,8],['Studio Tower','tower',63,43,20],['Boss Raids','raid',77,71],['Clan Hub','clan',89,44]];
   return `<div class="city"><div class="panorama">${cityAir()}${stops.map(([label,to,x,y,level])=>`<button data-do="${to}" style="left:${x}%;top:${y}%" class="landmark ${to==='map'?'mainPin':''}"><span>${label}${level>G.level?' '+icon('lock'):''}</span>${level>G.level?'<small>LV '+level+'</small>':''}</button>`).join('')}
   <button class="landmark monument" data-do="leaders">${monumentArt}<span>Leaderboards</span></button></div></div>
-  <header class="hubhead"><div class="brand"><img src="./assets/icon-512.webp">Studio<br>Showdown</div>${money()}${btn(icon('menu'),'menu','round')}</header>
+  <header class="hubhead"><div class="brand"><img src="./assets/icon-512.webp">Studio<br>Showdown</div>${money()}<div class="hubAudio">${audioControls(true)}${btn(icon('menu'),'menu','round')}</div></header>
   <div class="hubfoot">${btn(avatar(G.party[0])+`<span>${safe(G.name)}<small>LV ${G.level}</small>${bar(G.xp,profileXPToNext(G.level))}</span>`,'profile','profileTag')}
   <div class="docknav">${btn(icon('team')+' Heroes','roster','navHero')}${btn(icon('quests')+' Quests','quests','navHero')}${btn(item(32)+' Crates','shop:0','navHero')}${btn(monumentArt+' Leaderboards','leaders','navHero rankNav')}</div></div>
   ${btn(icon('next'),'pan','pan')}`;
 }
 function menu(){
   const entries=[['City','home'],['Heroes','roster'],['Campaign','map'],['Arena','arena'],['Shop','shop:0'],['Supply Docks','docks'],['Studio Tower','tower'],['Boss Raids','raid'],['Clan Hub','clan'],['Leaderboards','leaders'],['Quests','quests'],['Profile','profile'],['Endless Waves','endless']];
-  popup('Studio Showdown',`<div class="menuGrid">${entries.map(([s,k])=>pill(s,k)).join('')}</div>`);
+  popup('Studio Showdown',`${audioControls()}<div class="menuGrid">${entries.map(([s,k])=>pill(s,k)).join('')}</div>`);
 }
 Object.assign(A,{close:closePopup,back,home:()=>go('home'),menu,pan:()=>{const el=app.querySelector('.city');el.scrollTo({left:el.scrollLeft>=el.scrollWidth-el.clientWidth-5?0:el.scrollLeft+el.clientWidth*.64,behavior:'smooth'})},
  tab:i=>{V.tab=+i;V.scroll=0;render()},
@@ -885,4 +893,374 @@ A.dockRaid=()=>{
   });
   render(true);
 };
+
+// Studio Showdown · original, offline Web Audio score and effects.
+// One context for the whole app. The audio clock schedules notes independently
+// of frame rate, hit stop, speed changes and menus being replaced.
+const AudioEngine=(()=>{
+  const bpm={menu:108,battle:154};
+  const pitch=n=>440*2**((n-69)/12);
+  const current={music:'musicOn',sfx:'sound'};
+  const defaults={music:64,sfx:78};
+  function prefs(k){
+    // Migrate the old master mute before changing either channel.
+    if(typeof G.musicOn!=='boolean')G.musicOn=G.sound!==false;
+    const n=G[k+'Volume'];
+    return {on:G[current[k]]!==false,volume:Number.isFinite(n)?clamp(n,0,100):defaults[k]};
+  }
+  let ctx,out,buses,noiseBuffer,waves,scheduler,hidden=false;
+  let sceneName='menu',intense=false,paused=false;
+  const last=new Map(),tracks={};
+  function level(k){
+    const p=prefs(k);
+    return (p.on?(p.volume/100)**1.35:0)*(k==='music'?(paused?.34:.88):1);
+  }
+  function gain(dest,value){
+    const g=ctx.createGain();g.gain.value=value;g.connect(dest);return g;
+  }
+  function fade(node,value,seconds){
+    const p=node.gain,t=ctx.currentTime;
+    if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);
+    else {const old=p.value;p.cancelScheduledValues(t);p.setValueAtTime(old,t)}
+    p.linearRampToValueAtTime(value,t+seconds);
+  }
+  function init(){
+    const C=window.AudioContext||window.webkitAudioContext;
+    if(!C)return;
+    ctx=new C({latencyHint:'interactive'});
+    const limiter=ctx.createDynamicsCompressor();
+    limiter.threshold.value=-12;limiter.knee.value=10;limiter.ratio.value=5;
+    limiter.attack.value=.004;limiter.release.value=.16;
+    limiter.connect(ctx.destination);out=gain(limiter,.88);
+    buses={music:gain(out,level('music')),sfx:gain(out,level('sfx'))};
+    for(const k of ['menu','battle']){
+      const mix=gain(buses.music,0);
+      tracks[k]={mix,at:0,step:0,until:0};
+    }
+    buses.drive=gain(tracks.battle.mix,intense?1:0);
+    // A single echo tap gives the leads space. Muting also silences the return.
+    for(const k of ['menu','battle']){
+      const track=tracks[k],echo=ctx.createDelay(1);
+      echo.delayTime.value=45/bpm[k];
+      const tone=ctx.createBiquadFilter();tone.type='lowpass';tone.frequency.value=2000;
+      track.lead=gain(track.mix,1);
+      track.lead.connect(echo).connect(tone).connect(gain(track.mix,.135));
+    }
+    noiseBuffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.72),ctx.sampleRate);
+    const data=noiseBuffer.getChannelData(0);
+    // Independent noise stream. Playing a sound cannot change a battle roll.
+    let seed=85311;
+    for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1}
+    const voice=a=>ctx.createPeriodicWave(new Float32Array(a.length),Float32Array.from(a));
+    waves={
+      reed:voice([0,1,.28,.17,.07,.065,.04,.018]), brass:voice([0,.85,.55,.32,.2,.11,.06,.032,.02]),
+      glass:voice([0,1,.2,.06,.17,0,.035]), bass:voice([0,1,.43,.16,.1,.05]),
+      silk:voice([0,1,.065,.19,.03,.04]), string:voice([0,.9,.44,.28,.23,.12,.11,.04,.05,.03])
+    };
+    ctx.onstatechange=()=>{if(ctx.state==='running'&&!hidden)pump();else stopTimer()};
+    cross(true);
+  }
+  function envelope(source,dest,t,dur,vol,attack,hold=0){
+    const amp=gain(dest,0),p=amp.gain;
+    p.setValueAtTime(0,t);
+    p.linearRampToValueAtTime(vol,t+attack);
+    if(hold>0)p.linearRampToValueAtTime(vol*.77,t+attack+hold);
+    p.exponentialRampToValueAtTime(.00004,t+dur);
+    p.linearRampToValueAtTime(0,t+dur+.008);
+    source.connect(amp);return amp;
+  }
+  function tone(dest,t,hz,dur,vol,voice='sine',to=hz,attack=.006,hold=0){
+    const osc=ctx.createOscillator();
+    if(waves[voice])osc.setPeriodicWave(waves[voice]);else osc.type=voice;
+    osc.frequency.setValueAtTime(hz,t);
+    if(hz!==to)osc.frequency.exponentialRampToValueAtTime(to,t+dur*.84);
+    envelope(osc,dest,t,dur,vol,attack,hold);
+    osc.start(t);osc.stop(t+dur+.012);
+  }
+  function noise(dest,t,dur,vol,hz,end=hz,q=.75){
+    const src=ctx.createBufferSource();src.buffer=noiseBuffer;
+    const filter=ctx.createBiquadFilter();filter.type='bandpass';
+    filter.frequency.setValueAtTime(hz,t);filter.frequency.exponentialRampToValueAtTime(end,t+dur);
+    filter.Q.value=q;
+    src.connect(filter);envelope(filter,dest,t,dur,vol,.004);
+    src.start(t);src.stop(t+dur+.01);
+  }
+  function drum(bus,t,kind,v){
+    if(kind==='kick'){
+      tone(bus,t,163,.205,.175*v,'sine',44,.002);tone(bus,t,71,.24,.09*v,'bass',46);
+      noise(bus,t,.042,.08*v,2200,360);
+    }else if(kind==='snare'){
+      tone(bus,t,204,.14,.073*v,'triangle',119);
+      noise(bus,t,.205,.16*v,3300,1320);noise(bus,t,.075,.06*v,7100);
+    }else if(kind==='tom')tone(bus,t,140,.24,.135*v,'bass',70);
+    else noise(bus,t,kind==='crash'?.58:.076,(kind==='crash'?.11:.067)*v,8400,kind==='crash'?3200:6800);
+  }
+
+  // Eight pulses per bar. First number is the bass, then three upper
+  // voices. Melody entries give pitch and length in eighth notes. Zero rests.
+  const city=[
+    [38,54,57,64], [45,52,57,61], [47,54,57,62], [43,50,59,62],
+    [40,55,59,66], [38,54,57,62], [43,55,59,64], [45,52,56,61],
+    [47,54,57,62], [42,49,57,61], [43,55,59,66], [38,54,57,64],
+    [40,52,55,62], [43,50,57,59], [45,52,59,62], [45,52,57,61]
+  ];
+  const skyline=[
+    [[66,2],[69,1],[73,1],[74,3],[69,1]], [[76,2],[73,1],[71,2],[69,1],[0,2]],
+    [[66,1],[71,2],[74,1],[78,2],[76,1],[74,1]], [[71,3],[69,1],[67,2],[62,2]],
+    [[64,2],[67,1],[71,2],[74,1],[76,2]], [[78,3],[74,1],[69,2],[66,2]],
+    [[67,1],[71,1],[74,2],[76,1],[79,2],[78,1]], [[76,3],[73,1],[69,3],[0,1]],
+    [[0,1],[66,1],[71,1],[73,1],[74,2],[78,2]], [[73,2],[69,2],[66,3],[64,1]],
+    [[62,1],[67,2],[71,1],[74,3],[71,1]], [[69,2],[66,1],[62,2],[0,1],[69,2]],
+    [[71,1],[76,2],[79,1],[78,2],[76,2]], [[74,2],[71,1],[69,2],[67,1],[71,2]],
+    [[76,3],[74,1],[71,1],[69,1],[74,2]], [[73,2],[76,1],[73,2],[69,1],[64,1],[61,1]]
+  ];
+  const clash=[
+    [35,54,59,62],[35,54,57,62],[31,55,59,62],[33,52,57,61],
+    [35,54,59,62],[38,54,57,62],[40,55,59,62],[42,54,58,61],
+    [43,55,59,62],[45,57,61,64],[47,54,59,62],[38,54,57,64],
+    [40,52,55,59],[35,54,59,62],[43,55,59,62],[42,54,58,61]
+  ];
+  const pursuit=[
+    [[71,1],[0,1],[66,1],[74,2],[73,1],[71,2]], [[78,2],[74,1],[71,1],[0,1],[69,1],[66,2]],
+    [[67,1],[71,1],[74,1],[79,2],[78,1],[74,2]], [[73,3],[69,1],[76,1],[73,2],[69,1]],
+    [[71,2],[74,1],[78,1],[83,1],[81,1],[78,2]], [[76,1],[74,2],[69,2],[74,1],[78,2]],
+    [[79,2],[76,2],[71,1],[67,1],[71,2]], [[70,1],[73,1],[78,3],[0,1],[66,1],[70,1]],
+    [[71,3],[74,1],[79,3],[78,1]], [[76,2],[73,1],[69,1],[81,2],[76,2]],
+    [[78,2],[74,1],[71,2],[78,1],[83,2]], [[81,1],[78,1],[76,1],[74,3],[69,2]],
+    [[67,1],[71,2],[76,1],[79,2],[76,2]], [[78,1],[74,2],[71,1],[66,2],[62,2]],
+    [[67,1],[71,1],[74,1],[79,1],[78,2],[74,2]], [[73,1],[70,1],[66,1],[70,1],[73,2],[78,1],[70,1]]
+  ];
+  function schedule(k,tr,i,t,unit){
+    const fight=k==='battle',bar=(i>>3)%16,p=i%8,mix=tr.mix;
+    const chord=(fight?clash:city)[bar],root=chord[0],variant=!!(i&128);
+    const note=(bus,n,length,vol,voice,start=t,attack=.009,sustain=.48)=>{
+      const d=length*unit;
+      tone(bus,start,pitch(n),d,vol,voice,pitch(n),attack,d*sustain);
+    };
+    if(!p){
+      for(let j=1;j<=3;j++)note(mix,chord[j],fight?5.6:8.25,fight?.033:.038,'silk',t+j*.012,.082,.55);
+      if(bar%4===0)drum(mix,t,'crash',fight?.8:.42);
+    }
+    let beat=0;
+    for(const [n,d] of (fight?pursuit:skyline)[bar]){
+      if(beat===p&&n){
+        note(tr.lead,n,d*.96+.14,fight?.089:.086,fight?'brass':variant?'glass':'reed',t,.015);
+        if((d>=2&&p===0)||variant&&p===4)note(mix,n-12,d,.04,'silk',t+.014);
+        if(fight&&intense&&d>1)note(buses.drive,n+12,d,.024,'glass',t+.008);
+        break;
+      }
+      beat+=d;
+    }
+    if(fight){
+      const low=root<38?root+12:root;
+      note(mix,low+[0,0,12,0,0,7,0,12][p],p%3===0?1.25:.8,.093,'bass',t,.005,.25);
+      if([0,3,4,6].includes(p))drum(mix,t,'kick',p===6?.56:.92);
+      if(p===2||p===6)drum(mix,t,'snare',.83);
+      if(p%2===1)drum(mix,t,'hat',.74);
+      if(bar%4===3&&p>4)drum(mix,t+unit/2,p===7?'snare':'tom',.74);
+      if(intense){
+        // Double-time ostinato and toms enter without restarting the bar.
+        note(buses.drive,chord[1+((i+bar)%3)]+12,.65,.043,'string',t+unit/2,.004,.12);
+        if(!p||p===5||p===7)drum(buses.drive,t,'tom',.8);
+        drum(buses.drive,t+unit/2,'hat',.48);
+      }
+    }else{
+      if(p===0||p===4||p===6)note(mix,root+(p===4?7:p===6?12:0),p?1.8:3.2,.107,'bass',t,.016,.21);
+      if(p%2===1){
+        note(mix,chord[1+((p+bar)%3)]+(p===7?12:0),1.36,.054,'glass',t+.014,.004,.07);
+        drum(mix,t+.014,'hat',p===3?.66:.37);
+      }
+      if(p===0||p===5)drum(mix,t,'kick',p?.37:.64);
+      if(p===2||p===6)drum(mix,t,'snare',.36);
+    }
+  }
+  function stopTimer(){
+    if(scheduler!=null)clearInterval(scheduler);
+    scheduler=null;
+  }
+  function pump(){
+    if(!ctx||hidden||ctx.state!=='running'||!level('music')){stopTimer();return}
+    const now=ctx.currentTime;
+    for(const k of ['menu','battle']){
+      const tr=tracks[k],unit=30/bpm[k];
+      if(tr.until<=now)continue;
+      if(tr.at<now-.05)tr.at=now+.025; // Never replay missed bars in a burst.
+      while(tr.at<Math.min(tr.until,now+.19)){
+        schedule(k,tr,tr.step++,Math.max(now+.004,tr.at),unit);tr.at+=unit;
+      }
+    }
+    if(scheduler==null)scheduler=setInterval(pump,48);
+  }
+  function cross(initial=false){
+    const t=ctx.currentTime,span=initial?.38:1.05;
+    for(const k of ['menu','battle']){
+      const dest=k===sceneName,tr=tracks[k];
+      if(dest&&tr.until<=t){tr.step=0;tr.at=t+.028}
+      tr.until=dest?Infinity:t+span;
+      if(!dest&&initial)tr.until=0;
+      fade(tr.mix,dest?1:0,span);
+    }
+    pump();
+  }
+  function scene(k,peak=false){
+    const change=k!==sceneName;
+    sceneName=k;intense=k==='battle'&&peak;
+    if(!ctx)return;
+    fade(buses.drive,intense?1:0,.45);
+    if(change)cross();
+    else pump();
+  }
+  function sync(){
+    if(!ctx)return;
+    for(const k of ['music','sfx'])fade(buses[k],level(k),.055);
+    pump();
+  }
+  function unlock(ev){
+    // Touch browsers can defer a pointer-down resume until the finger lifts.
+    // Always let the next trusted release retry a suspended context.
+    if(hidden||ev?.type==='pointerdown'&&ev.pointerType==='touch')return;
+    try{
+      if(!ctx)init();
+      if(ctx&&ctx.state!=='running'&&ctx.state!=='closed'){
+        ctx.resume().then(pump).catch(()=>{});
+      }
+    }catch{
+      // Unsupported or blocked audio must never prevent play.
+      stopTimer();
+      if(ctx)ctx.close().catch(()=>{});
+      ctx=null;
+    }
+  }
+  function sleep(asleep){
+    hidden=asleep;
+    if(!ctx)return;
+    if(asleep){stopTimer();ctx.suspend().catch(()=>{})}
+    else {unlock();pump()}
+  }
+  function allow(name,gap){
+    if(!ctx||hidden||!level('sfx')||ctx.state==='closed')return false;
+    const t=ctx.currentTime;
+    if(t-(last.get(name)??-1)<gap)return false;
+    last.set(name,t);return true;
+  }
+  function blip(hz,duration,vol,type){
+    if(!allow('ui',.026))return;
+    const t=ctx.currentTime+.002,b=buses.sfx;
+    if(hz===620){fx('tap');return}
+    tone(b,t,hz,duration,Math.min(vol*1.45,.09),type,hz*.63);
+  }
+  function fx(name,seed=0){
+    // Group rapid hits from a single AoE. UI, hero and result cues each
+    // retain their own voice and never accumulate an unbounded sound queue.
+    const gap=({tap:.038,slash:.076,step:.11,impact:.078,block:.092,crit:.10,skill:.135,
+      heal:.23,boon:.22,ultimate:.19,burst:.17,slam:.14,ko:.18,win:1,loss:1})[name]??.115;
+    if(!allow(name,gap))return;
+    const t=ctx.currentTime+.003,b=buses.sfx,ratio=.94+(seed%21)*.006;
+    const slide=(from,to,dur,volume,voice='sine',offset=0)=>tone(b,t+offset,from*ratio,dur,volume,voice,to*ratio);
+    const air=(from,to,dur,volume,delay=0,q=.75)=>noise(b,t+delay,dur,volume,from,to,q);
+    const chime=(keys,step,vol=.067,d=.25,voice='glass')=>keys.forEach((n,i)=>{
+      const hz=pitch(n);tone(b,t+i*step,hz,d,vol,voice,hz,.006,d*.15);
+    });
+    switch(name){
+      case 'tap':slide(790,530,.059,.083,'glass');slide(1250,950,.043,.028,'sine',.024);break;
+      case 'step':air(460,125,.071,.066);slide(92,54,.074,.044);break;
+      case 'skill':slide(320,785,.15,.042,'reed');air(720,3200,.125,.073);break;
+      case 'charge':air(330,1030,.22,.145);slide(88,142,.21,.085,'bass');break;
+      case 'blink':air(650,7900,.11,.136);slide(950,199,.108,.062,'triangle');break;
+      case 'lift':air(460,4250,.30,.147,0,1.4);slide(220,750,.24,.034);break;
+      case 'slam':slide(135,34,.36,.215,'bass');air(710,86,.32,.33);air(5200,1200,.19,.135);break;
+      case 'beam':slide(1370,170,.18,.078,'string');slide(635,100,.23,.077,'triangle');break;
+      case 'dart':air(4300,700,.085,.19);slide(540,79,.085,.106,'reed');break;
+      case 'spell':slide(375,860,.135,.06,'glass');slide(730,240,.176,.049,'silk',.055);break;
+      case 'boon':chime([66,73,78],.054,.047,.27);break;
+      case 'heal':chime([74,78,81,88],.067,.056,.38);air(1400,5800,.32,.045);break;
+      case 'guard':slide(160,219,.31,.111,'brass');chime([57,62,69],.045,.056,.35);break;
+      case 'slash':air(6200,920,.152,.235,0,1.8);slide(515,82,.115,.05,'string');break;
+      case 'block':air(7800,3600,.09,.174);slide(1920,1850,.27,.066);slide(1123,1000,.22,.096,'glass');break;
+      case 'impact':case 'crit':{
+        const heavy=name==='crit';
+        slide(heavy?197:149,heavy?39:55,heavy?.256:.15,heavy?.18:.128,'bass');
+        air(heavy?3550:1960,485,.129,heavy?.185:.117);
+        if(heavy)slide(1065,517,.085,.053,'triangle');
+        break;
+      }
+      case 'ultimate':
+        air(280,5900,.42,.2);slide(114,710,.37,.119,'brass');chime([59,66,71,78],.076,.066,.29);
+        break;
+      case 'burst':
+        slide(213,36,.46,.235,'bass');air(3800,115,.38,.315);air(8200,2600,.25,.086,.06);break;
+      case 'ko':slide(423,74,.31,.102,'reed');air(2700,285,.38,.109);break;
+      case 'win':case 'loss':{
+        const win=name==='win';
+        drum(b,t,'crash',.95);drum(b,t,'kick',1);
+        chime(win?[62,69,73,76,78,81]:[66,64,59,54],win?.105:.19,.126,.47,win?'brass':'silk');
+        const chord=win?[50,57,66,74]:[47,54,62];
+        chord.forEach(n=>tone(b,t+.55,pitch(n),.83,.089,'reed',pitch(n),.026,.3));
+        if(win)chime([81,85,86],.068,.055,.64);
+        break;
+      }
+      case 'retreat':chime([64,59,54],.091,.075,.25,'silk');break;
+    }
+  }
+  return {unlock,scene,fx,blip,prefs,sync,sleep,pause(value){paused=value;sync()}};
+})();
+
+// The chest, mission and progression screens already call blip.
+function blip(hz=480,duration=.055,vol=.023,type='sine'){
+  AudioEngine.blip(hz,duration,vol,type);
+}
+for(const event of ['pointerdown','pointerup','touchend','click','keydown']){
+  document.addEventListener(event,AudioEngine.unlock,{capture:true,passive:true});
+}
+window.addEventListener('pagehide',()=>AudioEngine.sleep(true));
+window.addEventListener('pageshow',()=>AudioEngine.sleep(document.hidden));
+document.addEventListener('visibilitychange',()=>AudioEngine.sleep(document.hidden));
+document.addEventListener('click',ev=>{
+  if(typeof live!=='undefined'&&live&&ev.target.closest('button[data-do]:not(:disabled)'))AudioEngine.fx('tap');
+},true);
+
+
+// A shared mixer in the main menu, profile and battle pause panel. Saving
+// uses the existing game slot so these preferences survive offline starts.
+icons.music='M9 17V6l11-3v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0M20 15a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0M9 10l11-3';
+icons.sfx='M3 9h4l5-5v16l-5-5H3ZM16 9q3 3 0 6m3-9q6 6 0 12';
+function audioLabel(k){return k==='music'?'Music':'SFX'}
+function audioControls(compact=false){
+  return `<div class="soundRack ${compact?'compactRack':''}" role="group" aria-label="Sound controls">${['music','sfx'].map(k=>{
+    const {on,volume}=AudioEngine.prefs(k),label=audioLabel(k);
+    return `<div class="soundStrip"><button data-do="mixSwitch:${k}" data-channel="${k}" class="mixToggle" aria-label="${label}" aria-pressed="${on}">
+      ${icon(k)}<span>${label}</span><b>${on?'On':'Off'}</b></button>${compact?'':`<input type="range" min="0" max="100" value="${volume}" data-gain="${k}" aria-label="${label} volume"><output data-percent="${k}">${volume}%</output>`}</div>`;
+  }).join('')}</div>`;
+}
+function updateMixer(k){
+  const {on,volume}=AudioEngine.prefs(k);
+  document.querySelectorAll(`[data-channel="${k}"]`).forEach(el=>{
+    el.setAttribute('aria-pressed',String(on));
+    el.querySelector('b').textContent=on?'On':'Off';
+  });
+  document.querySelectorAll(`[data-gain="${k}"]`).forEach(el=>{el.value=volume});
+  document.querySelectorAll(`[data-percent="${k}"]`).forEach(el=>{el.textContent=volume+'%'});
+  AudioEngine.sync();
+}
+A.mixSwitch=k=>{
+  const p=AudioEngine.prefs(k);
+  G[k==='music'?'musicOn':'sound']=!p.on;
+  if(!p.on&&!p.volume)G[k+'Volume']=k==='music'?64:78;
+  updateMixer(k);save();
+  if(!p.on&&k==='sfx')AudioEngine.fx('tap');
+};
+document.addEventListener('input',ev=>{
+  const k=ev.target.dataset.gain;
+  if(k!=='music'&&k!=='sfx')return;
+  const n=+ev.target.value;
+  G[k+'Volume']=n;
+  G[k==='music'?'musicOn':'sound']=n>0;
+  updateMixer(k);
+});
+document.addEventListener('change',ev=>{
+  const k=ev.target.dataset.gain;
+  if(k==='sfx'||k==='music'){
+    save();if(k==='sfx')AudioEngine.fx('tap');
+  }
+});
 

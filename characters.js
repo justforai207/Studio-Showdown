@@ -679,3 +679,105 @@ function addHeroXP(h,xp){
 const positionOrder=h=>h.role==='Tank'?0:h.role==='Support'?2:1;
 const arrange=list=>list.slice().sort((a,b)=>positionOrder(a)-positionOrder(b));
 const teamPower=list=>list.reduce((t,h)=>t+h.power,0);
+
+// Battle direction, indexed like the body sheets. The anchor is the hand or
+// weapon tip in the ORIGINAL artwork (%). Mirroring happens in the renderer.
+// Stance / basic, active, ultimate / anchor X,Y / glint / emblem / celebration.
+// This table never enters saves or the combat power calculation.
+const STAGE_DIRECTIONS = [
+  // DreamWorks
+  'root   ram guard slam    75 61 9afe65 leaf     roar',    // Mossknuckle
+  'root   palm guard chant  82 50 ffc653 yin      bow',
+  'quick  claw vault blitz  74 47 ff9137 fang     flip',
+  'wing   soar jet dive    85 41 63bfff star     spiral',
+  'quick  ram pounce blitz  76 53 a6dfff frost    kick',
+  'quick  blink chant blink 79 53 ffc343 wind     salute',
+  'float  bloom chant bloom 85 40 ff80c8 flower   bloom',
+  'sage   ward ward bloom   80 27 82fc8b leaf     bow',
+  'float  beam hex vortex   89 39 51eaff orbit    spiral',
+  'quick  palm feint vault  80 47 ffd253 bolt     kick',
+  // Cartoon Network
+  'root   claw ward storm   78 52 79eeff frost    salute',
+  'root   ram guard slam    77 49 ffad40 cog      roar',
+  'quick  blink claw blink  81 36 ff523b leaf     bow',
+  'wing   dive surge blitz  76 48 aeef32 fang     spiral',
+  'float  hex gust storm    81 41 ff6cae flower   bloom',
+  'wing   soar hex dive     79 47 c09aff moon     bow',
+  'sage   ward chant ward   78 52 66ffac star     salute',
+  'float  reap hex bloom    74 24 c680ff moon     spiral',
+  'sage   lob beam storm    79 51 6cd9ff orbit    kick',
+  'float  blink hex vortex  81 52 dd69ff mask     roar',
+  // Nickelodeon
+  'root   ram guard slam    72 55 ffbb54 crystal  roar',
+  'root   pounce guard ram  72 39 ff5f37 fang     kick',
+  'quick  vault chant gust  80 34 92f8ff wind     spiral',
+  'float  hex feint storm   76 49 74ffcf moon     bloom',
+  'quick  claw vault blink  84 46 52cfff wave     flip',
+  'quick  claw blink volley 79 68 ff6354 fang     bow',
+  'sage   bloom gust bloom  84 32 ffe963 star     bloom',
+  'float  hex ward vortex   83 32 ffaa4a star     salute',
+  'wing   beam lob gust     79 30 64caff cog      spiral',
+  'wing   dive gust storm   81 53 bfff45 orbit    flip',
+  // Illumination
+  'root   ram guard slam    82 59 ffbe50 leaf     roar',
+  'root   beam jet guard    85 44 88eeff frost    salute',
+  'quick  vault soar dive   72 49 ff782f flame    flip',
+  'root   ram lob blitz     78 53 ffdb47 cog      kick',
+  'quick  blink vault dive  80 48 e687ff star     flip',
+  'root   palm reap ram     78 43 98e64c leaf     roar',
+  'sage   bloom ward chant  78 24 ff6bab flower   bow',
+  'sage   chant chant gust  77 60 ffd94d music    kick',
+  'sage   lob vortex storm  80 45 79f981 orbit    salute',
+  'root   palm pounce slam  83 39 ff7e34 bolt     roar',
+  // Monsters
+  'root   ram guard surge   77 58 93ff48 bolt     roar',
+  'quick  claw chant pounce 78 47 ff615d moon     kick',
+  'float  blink feint reap  79 49 f36595 fang     bow',
+  'sage   gust hex storm    80 50 ffd373 mask     salute',
+  'shot   dart beam volley  84 53 ff9568 crystal  salute',
+  'quick  blink feint blitz 77 45 a3e2ff mask     flip',
+  'sage   beam bloom chant  78 50 42dfff bolt     kick',
+  'sage   ward bloom ward   71 32 9bf781 flower   bow',
+  'sage   jet lob vortex    74 53 de82ff orbit    roar',
+  'root   palm gust slam    81 48 ffd841 music    salute',
+  // Sony
+  'spring pounce ward gust  82 60 70ffce wave     kick',
+  'root   ram ward slam     78 56 ffab37 cog      roar',
+  'quick  blink surge blitz 71 77 ff563c bolt     flip',
+  'quick  vault feint blitz 78 52 f489ff music    spiral',
+  'shot   dart beam blink   83 42 ffff9a crystal  salute',
+  'sage   jet gust storm    64 55 ff663f music    kick',
+  'shot   lob bloom chant   80 32 ffa85b cog      bow',
+  'wing   hex gust vortex   78 45 c987ff moon     spiral',
+  'float  hex lob vortex    77 24 74abff orbit    bloom',
+  'quick  blink gust blitz  75 67 df87ff fang     flip'
+].map(readDirection);
+
+const ENEMY_DIRECTIONS = [
+  'float  beam hex storm    23 66 fc57e9 star    spiral',
+  'shot   beam dart volley  23 45 ff4b55 cog     salute',
+  'spring pounce lob dive   38 61 b8ff34 wave    kick',
+  'root   claw guard slam   16 37 ff523a fang    roar',
+  'wing   dive feint soar   38 62 c27bff moon    flip',
+  'float  hex beam vortex   19 46 e572ff mask    bloom',
+  'root   claw guard slam   20 75 ffc742 crystal bow',
+  'shot   dart hex volley   12 48 a7f165 fang    salute',
+  'spring jet pounce storm  30 57 75eaff frost   kick',
+  'wing   bloom ward chant  26 62 a6deff wind    spiral',
+  'root   ram chant slam    21 57 ff742e flame   roar',
+  'root   claw guard slam   20 29 65eaff bolt    salute',
+  'float  reap gust vortex  23 58 db78ff wave    spiral',
+  'quick  pounce guard dive 24 41 ffbc33 star    roar',
+  'root   jet hex vortex    45 58 8fff53 cog     bow'
+].map(readDirection);
+function readDirection(row,index){
+  const [stance,basic,active,ultimate,x,y,hue,sigil,win]=row.split(/\s+/);
+  return {stance,actions:[basic,active,ultimate],x:+x,y:+y,hue:'#'+hue,sigil,win,
+    rhythm:(index*43+17)%101};
+}
+function stageDirection(u){
+  return (u.foe!=null?ENEMY_DIRECTIONS[u.foe]:STAGE_DIRECTIONS[u.id])||
+    STAGE_DIRECTIONS[{Tank:0,Support:6,Specialist:8,DPS:2}[u.role]??2];
+}
+
+
