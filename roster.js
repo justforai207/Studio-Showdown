@@ -1,4 +1,15 @@
 'use strict';
+// Normalize pre-rebalance saves on startup and on later backup imports.
+// The original loader remains responsible for validation and world updates.
+const prepareTrainingWorld=prepareWorld;
+prepareWorld=function(g,now){
+  const loaded=prepareTrainingWorld(g,now);
+  syncHeroProgress(loaded);
+  return loaded;
+};
+if(syncHeroProgress(G))save();
+feed=function(h,i,amount=1){return !!useEnergy(G,h,+i,amount)};
+
 function face(c,cl=''){
   return `<span class="face ${cl}" style="--edge:${COLORS[c.rank]}">${avatar(c.id)}<b>${c.level}</b><em>${stars(c.stars)}</em></span>`;
 }
@@ -47,17 +58,52 @@ function findShards(n){
   go('map',{ch:chapterOf(n),elite:true,focus:n});
   A.stage(n);
 }
+// Keep these controls local to the hero summary so no stylesheet patch is needed.
+function trainingPanel(h){
+  const i=V.cell??Math.max(0,G.cells.findIndex(n=>n>0)),cap=heroLimit(G);
+  const capped=h.level>=cap;
+  const status=capped?(cap===MAX_HERO_LEVEL?'Max level':'Raise your Profile Level to train')
+    :!G.cells[i]?'Out of stock':G.coins<CELL_COST[i]?'More coins needed':'Extra XP stays with this hero';
+  const tiles=CELLS.map((name,k)=>`<button class="cell" data-do="selectCell:${k}"
+      aria-pressed="${i===k}" aria-label="${name}, ${num(ENERGY_CONSUMABLE_XP[k])} XP, ${G.cells[k]} owned">
+      ${item(24+k)}<b>×${num(G.cells[k])}</b><span>${num(ENERGY_CONSUMABLE_XP[k])} XP</span></button>`).join('');
+  function action(label,amount,cl){
+    const q=trainingQuote(G,h,i,amount);
+    const title=label+(q&&amount!==1&&(amount==='max'||q.count<10)?' · ×'+num(q.count):'');
+    const preview=q?`${item(29)} ${num(q.coins)} · Lv ${q.level}`:'—';
+    return btn(`${title}<small>${preview}</small>`,`feed:${i}:${amount}`,'pill '+cl,!q);
+  }
+  return `<section class="xpLab">
+    <style>
+      .xpLab{margin:.55rem 0}
+      .xpLab .cell{min-width:0;padding:.32rem 0 .38rem;border:.1rem solid #ac93cf66}
+      .xpLab .cell[aria-pressed=true]{border-color:#85ffff;background:linear-gradient(#297ac8,#184985);box-shadow:0 0 .6rem #48d7ff55}
+      .xpLab .cell b{background:#160d31dd;border-radius:.4rem;padding:.05rem .21rem;right:.1rem}
+      .xpLab .cell span,.xpLab .cell b,.xpLab .pill small{font-family:Cond,Arial,sans-serif;font-size:.93rem;letter-spacing:0}
+      .xpLab .row{margin:.42rem 0;font-size:1.02rem}
+      .xpLab .row span{color:#fada82}
+      .xpLab .amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.34rem}
+      .xpLab .pill{flex-direction:column;gap:.14rem;padding:.37rem .05rem;min-height:3rem;border-radius:.88rem}
+      .xpLab .pill small{display:flex;align-items:center;justify-content:center;gap:.15rem;text-transform:none}
+      .xpLab .pill .item{width:1rem}
+      .xpLab footer{color:#dfd2ff;font-size:.9rem;text-align:center;margin-top:.32rem}
+    </style>
+    <div class="training">${tiles}</div>
+    <div class="row"><strong>${CELLS[i]}</strong><span>${num(CELL_COST[i])} coins each</span></div>
+    <div class="amounts">${action('Use 1',1,'')}${action('+10',10,'')}${action('Max','max','green')}</div>
+    <footer>${h.storedXP?num(h.storedXP)+' XP stored · Releases as your profile levels up':status}</footer>
+  </section>`;
+}
 function summary(h,c){
-  const q=STARS[h.stars];
-  return `<div class="row"><h3>${h.stars?'Level '+h.level:'Base stats'}</h3><strong>${h.stars?h.xp+' / '+num(heroXPToNext(h.level))+' XP':''}</strong></div>
-  ${h.stars?bar(h.xp,heroXPToNext(h.level)):''}
+  const q=STARS[h.stars],cap=heroLimit(G),capped=h.level>=cap,need=heroLevelCost(h.level);
+  const progress=capped?(cap===MAX_HERO_LEVEL?'Max level':'Profile cap · '+cap):num(h.xp)+' / '+num(need)+' XP';
+  return `<div class="row"><h3>${h.stars?'Level '+h.level:'Base stats'}</h3><strong>${h.stars?progress:''}</strong></div>
+  ${h.stars?bar(capped?need:h.xp,need)+trainingPanel(h):''}
   <div class="statGrid">${['HP','ATK','DEF','SPD'].map(s=>`<div>${s} <b>${c[s.toLowerCase()]}</b></div>`).join('')}</div>
   <div class="row"><div>${!q?'Max stars':h.shards+' / '+q+' shards'}${bar(h.shards,q||1,'pink')}</div>
   ${q?pill(h.stars?'Star up':'Unlock','star','green',h.shards<q):''}</div>
   ${farmLinks(h)}
-  ${h.stars?`<div class="row trainTitle"><h3>Train</h3><small>Tap a cell to use it</small></div>
-  <div class="training">${CELLS.map((s,i)=>btn(`${item(24+i)}<b>×${G.cells[i]}</b><span>+${num(CELL_XP[i])} XP</span><small>${CELL_COST[i]} coins</small>`,'feed:'+i,'cell',!G.cells[i]||h.level>=100)).join('')}</div>`:
-  `<p>Unlock at 20 shards. Each Elite win drops 1–2 shards for this hero. Clear the matching Normal stage to unlock Elite.</p>`}`;
+  ${h.stars?'':'<p>Unlock at 20 shards. Each Elite win drops 1–2 shards for this hero. Clear the matching Normal stage to unlock Elite.</p>'}`;
 }
 // The 48-badge wheel and crafting preview live in market.js.
 function itemsView(h){return badgeWheel(h)}
@@ -356,7 +402,12 @@ function runeView(h,c){
 Object.assign(A,{
  roster:()=>go('roster'),list:()=>{V.list=!V.list;render()},hero:id=>go('hero',{id:+id}),
  cycle:d=>{V.id=(V.id+60+(+d))%60;V.scroll=0;render()},
- farm:n=>findShards(+n),star:starAction,feed:i=>trainAction(+i),
+ farm:n=>findShards(+n),star:starAction,
+ selectCell:i=>{
+   if(V.page!=='hero'||V.tab!==0||!CELLS[+i]||modal.firstChild)return;
+   V.cell=+i;render(true);
+ },
+ feed:(i,amount='1')=>trainAction(+i,amount==='max'?'max':+amount),
  badge:i=>badge(+i),equip:i=>badgeAction([+i]),
  allBadges:()=>badgeAction([0,1,2,3,4,5]),promote:promoteAction,
  levelMove:i=>{if(levelMove(G.heroes[V.id],+i))update('Skill upgraded');else toast('Need more coins or tokens')}
@@ -370,16 +421,16 @@ function starAction(){
   star.classList.add('newStar');
   heroBurst(h,h.stars+' stars!','#ffdf60',170);
 }
-function trainAction(i){
+function trainAction(i,amount=1){
+  if(modal.firstChild||V.page!=='hero'||V.tab!==0)return;
   const h=G.heroes[V.id],old=h.level;
-  if(!feed(h,i))return toast('Need more coins or cells');
+  const q=useEnergy(G,h,i,amount);
+  if(!q)return toast(h.level>=heroLimit(G)?'Level cap reached':'Need more coins or cells');
+  V.cell=i;
   update();
   if(h.level>old)heroBurst(h,'Level '+h.level+'!','#63faff');
-  else{
-    const meter=app.querySelector('.folioBody .bar');
-    meter?.classList.add('trained');
-    toast(CELLS[i]+' · +'+num(CELL_XP[i])+' XP');
-  }
+  else app.querySelector('.folioBody .bar')?.classList.add('trained');
+  toast(num(q.count)+' × '+CELLS[i]+' · +'+num(q.grant)+' XP');
 }
 function badgeAction(slots){
   const h=G.heroes[V.id],equipped=slots.filter(i=>equip(h,i));
@@ -492,3 +543,4 @@ function heroUnlock(id,after){
   blip(125,.44,.032,'sine');
   setTimeout(show,1550);
 }
+

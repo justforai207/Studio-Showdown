@@ -1,4 +1,101 @@
 'use strict';
+// Stable inventory indices, in the same order as cells and item tiles 24–28.
+const ENERGY_CONSUMABLE_XP = Object.freeze([
+  500,      // Spark Drink
+  2500,     // Neon Energy Cell
+  12500,    // Turbo Plasma Pack
+  60000,    // Studio Core
+  300000    // Aether Reactor
+]);
+const MAX_HERO_LEVEL = 100;
+// worldLimits() reads these hooks, including during save validation.
+// Profile and hero releases currently advance together.
+const HERO_LEVEL_CAP = MAX_HERO_LEVEL;
+const PROFILE_LEVEL_CAP = MAX_HERO_LEVEL;
+
+// Keep shared shop, loot and legacy item displays on the same IDs.
+CELLS.splice(0,3,'Spark Drink','Neon Energy Cell','Turbo Plasma Pack');
+CELL_XP.splice(0,CELL_XP.length,...ENERGY_CONSUMABLE_XP);
+
+function heroLevelCost(level){
+  const n=level-1;
+  return 80+45*n+2*n*n;
+}
+// Total XP at the start of each level. Build once. A bulk use needs only
+// one binary search regardless of item count, even at level 500 and beyond.
+const HERO_XP_TOTALS=(()=>{
+  const totals=[0,0];
+  for(let l=1;l<MAX_HERO_LEVEL;l++)totals.push(totals[l]+heroLevelCost(l));
+  return totals;
+})();
+const heroLimit=g=>Math.min(MAX_HERO_LEVEL,g.level);
+function xpDestination(h,bonus,cap){
+  const total=HERO_XP_TOTALS[h.level]+h.xp+(h.storedXP||0)+bonus;
+  let lo=h.level,hi=cap;
+  while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(HERO_XP_TOTALS[mid]<=total)lo=mid;
+    else hi=mid-1;
+  }
+  const rest=total-HERO_XP_TOTALS[lo];
+  return {level:lo,xp:lo===cap?0:rest,overflow:lo===cap?rest:0};
+}
+
+// Replace the legacy award function after the character definitions load.
+// Standalone cap probes have no player. Real awards pass their own profile.
+addHeroXP=function(h,xp,cap=MAX_HERO_LEVEL,storeExcess=false){
+  cap=Math.min(cap,MAX_HERO_LEVEL);
+  if(h.level>=cap||!Number.isSafeInteger(xp)||xp<0)return;
+  const next=xpDestination(h,xp,cap);
+  h.level=next.level;
+  h.xp=next.xp;
+  if(storeExcess&&next.overflow)h.storedXP=next.overflow;
+  else delete h.storedXP;
+};
+function syncHeroProgress(g){
+  if(!g.heroes)return false;
+  let changed=false;
+  const cap=heroLimit(g);
+  for(const h of g.heroes){
+    if(h.storedXP!==undefined&&(!Number.isSafeInteger(h.storedXP)||h.storedXP<=0)){
+      delete h.storedXP;
+      changed=true;
+    }
+    if(!h.stars||h.level>=cap)continue;
+    if(h.storedXP||h.xp>=heroLevelCost(h.level)){
+      addHeroXP(h,0,cap,true);
+      changed=true;
+    }
+  }
+  return changed;
+}
+// One quote is shared by the buttons and the transaction. Never spend a
+// second cell after the cap. Keep the last cell's change on the same hero.
+function trainingQuote(g,h,i,amount=1){
+  const cap=heroLimit(g);
+  if(!h?.stars||h.level>=cap||!Number.isInteger(i)||i<0||i>=ENERGY_CONSUMABLE_XP.length||
+     !(amount==='max'||Number.isSafeInteger(amount)&&amount>0))return null;
+  const value=ENERGY_CONSUMABLE_XP[i],cost=CELL_COST[i];
+  const room=HERO_XP_TOTALS[cap]-HERO_XP_TOTALS[h.level]-h.xp-(h.storedXP||0);
+  const count=Math.min(g.cells[i],Math.floor(g.coins/cost),Math.ceil(room/value),
+    amount==='max'?Infinity:amount);
+  if(!Number.isSafeInteger(count)||count<1)return null;
+  const xp=count*value;
+  return {count,coins:count*cost,...xpDestination(h,xp,cap),grant:xp};
+}
+function useEnergy(g,h,i,amount=1){
+  const q=trainingQuote(g,h,i,amount);
+  if(!q)return null;
+  g.cells[i]-=q.count;
+  g.coins-=q.coins;
+  h.level=q.level;h.xp=q.xp;
+  if(q.overflow)h.storedXP=q.overflow;
+  else delete h.storedXP;
+  track(g,'train',q.count);
+  return q;
+}
+
+
 const CHESTS=['Daily Crate','Silver Vault','Gold Premiere','Studio Spotlight'];
 const CHEST_COST=[0,1800,100,250];
 const randomInt=n=>Math.floor(Math.random()*n);
@@ -54,16 +151,16 @@ function raidCampaign(g,m,ids){
   return reward(g,m,g.party,3);
 }
 
-// Scale the XP stored in each cargo manifest, not the raw number of cells.
-// Each pair is [consumable ID, quantity]. Tier I holds 3,000 XP.
+// Each pair is [consumable ID, quantity]. The XP update preserves all
+// existing ship manifests and uses the same values as the training screen.
 const DOCK_CARGO=[
-  [[0,6],[1,12]], //  3,000
-  [[1,14],[2,2]], //  4,780
-  [[1,7],[2,7]],  //  7,490
-  [[2,9],[3,1]],  // 11,050
-  [[2,3],[3,4]],  // 16,150
-  [[3,3],[4,1]],  // 24,200
-  [[3,2],[4,2]]   // 34,800
+  [[0,6],[1,12]],
+  [[1,14],[2,2]],
+  [[1,7],[2,7]],
+  [[2,9],[3,1]],
+  [[2,3],[3,4]],
+  [[3,3],[4,1]],
+  [[3,2],[4,2]]
 ];
 function dockLoot(g,m){
   if(!validDock(m))throw new RangeError('Unknown Supply Docks tier');
@@ -103,7 +200,7 @@ function finishDockRun(g,m,party,stars){
   const out=m.n===0?[...supplies,money,points]:m.n===1?[money,...supplies,points]:[points,money,...supplies];
   g.coins+=coins;g.tokens+=tokens;
   track(g,'wins');giveProfile(g,xp);
-  party.forEach(id=>addHeroXP(g.heroes[id],hxp));
+  party.forEach(id=>addHeroXP(g.heroes[id],hxp,heroLimit(g)));
   return [...out,addBadges(g,badge,count),xp+' profile XP',hxp+' XP each'];
 }
 function raidDock(g,m){

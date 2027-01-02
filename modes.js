@@ -186,7 +186,7 @@ function campaignLoot(g,n,elite){
   const first=!g[elite?'elite':'normal'][n];
   return {first,pool:badgePool(n),
     coins:200+15*n+(first?250:0),cell:Math.min(4,Math.floor(n/22)),
-    xp:30+Math.floor(n*.85)+(first?30:0),hxp:44+10*n,
+    xp:30+Math.floor(n*.85)+(first?30:0),hxp:75+12*n,
     bossShards:!elite&&first&&chapterBoss(n)?BOSS_SHARDS:0};
 }
 
@@ -334,12 +334,14 @@ function spendAttempt(g,m){
   return true;
 }
 function giveProfile(g,xp){
+  const before=g.level;
   g.xp+=xp;
-  while(g.level<100&&g.xp>=profileXPToNext(g.level)){
+  while(g.level<PROFILE_LEVEL_CAP&&g.xp>=profileXPToNext(g.level)){
     g.xp-=profileXPToNext(g.level++);
     g.stamina+=14;g.gems+=5;
   }
-  if(g.level===100)g.xp=0;
+  if(g.level===PROFILE_LEVEL_CAP)g.xp=0;
+  if(g.level>before)syncHeroProgress(g);
 }
 function track(g,k,n=1){
   for(const bag of [g.daily,g.weekly])bag[k]=(bag[k]||0)+n;
@@ -373,7 +375,7 @@ function reward(g,m,party,stars){
       }
       break;
     }
-    case 'tower':g.floor++;cell=Math.min(4,Math.floor(n/12));xp+=n;coins+=n*60;
+    case 'tower':g.floor++;hxp=140+26*n;cell=Math.min(4,Math.floor(n/12));xp+=n;coins+=n*60;
       if(g.floor%10===0){g.gems+=100;tokens=20;qty=6;out.push('100 diamonds')}break;
     case 'raid':tokens=8;coins=1700;g.gems+=20;out.push('20 diamonds');cell=Math.min(4,1+Math.floor(g.level/15));break;
     case 'arena':cell=1;break;
@@ -381,7 +383,7 @@ function reward(g,m,party,stars){
   const bonus=activityBadge(g,m);
   if(bonus)out.push(addBadges(g,...bonus));
   giveProfile(g,xp);g.coins+=coins;g.tokens+=tokens;g.cells[cell]+=qty;
-  party.forEach(i=>addHeroXP(g.heroes[i],hxp));
+  party.forEach(i=>addHeroXP(g.heroes[i],hxp,heroLimit(g)));
   // Battle XP still advances the director and party independently of drops.
   if(m.type==='campaign'&&!m.elite)return [...out,coins+' coins',qty+' × '+CELLS[cell]];
   return [...out,coins+' coins',xp+' profile XP',hxp+' XP each',qty+' × '+CELLS[cell],tokens+' skill tokens'];
